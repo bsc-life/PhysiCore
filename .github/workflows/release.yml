@@ -36,7 +36,7 @@ jobs:
           - os: ubuntu-22.04-arm
             preset: gcc-release-artifacts
             artifact_name: physicore-linux-arm64
-          - os: macos-14
+          - os: macos-15
             preset: macos-arm-release-artifacts
             artifact_name: physicore-macos-arm64
           - os: macos-15-intel
