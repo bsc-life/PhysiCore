@@ -8,7 +8,7 @@
 	],
 	"remoteEnv": {
 		"VCPKG_ROOT": "${containerWorkspaceFolder}/vcpkg",
-		"PATH": "${containerEnv:PATH}:${containerWorkspaceFolder}/vcpkg:/usr/lib/llvm-20/bin"
+		"PATH": "${containerEnv:PATH}:${containerWorkspaceFolder}/vcpkg"
 	},
 	"initializeCommand": "mkdir -p ${localEnv:HOME}/.cache/vcpkg",
 	"onCreateCommand": ".devcontainer/configure.sh",
