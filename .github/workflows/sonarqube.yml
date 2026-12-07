@@ -21,7 +21,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libomp-dev
+          sudo apt-get install -y libomp-dev llvm
       - name: Set up build environment
         uses: ./.github/actions/setup-build-env
         with:
@@ -42,7 +42,7 @@ jobs:
           LLVM_PROFILE_FILE="biofvm.thrust_solver.profraw" build/llvm-cov-debug/reactions-diffusion/biofvm/kernels/thrust_solver/tests/reactions-diffusion.biofvm.kernels.tbb_thrust_solver.tests
       - name: Merge counters from different runs and convert the result into an llvm-cov-compatible form
         run: |
-          llvm-profdata-18 merge -o merged.profdata \
+          llvm-profdata merge -o merged.profdata \
             common.profraw \
             biofvm.profraw \
             micromechanics.profraw \
@@ -52,7 +52,7 @@ jobs:
             biofvm.thrust_solver.profraw
       - name: Collect the coverage
         run: |
-          llvm-cov-18 show \
+          llvm-cov show \
             --show-branches=count \
             --instr-profile merged.profdata \
             build/llvm-cov-debug/common/tests/common.tests \
