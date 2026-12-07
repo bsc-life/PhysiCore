@@ -3,7 +3,7 @@ BasedOnStyle: Microsoft
 AccessModifierOffset: -4
 AlignAfterOpenBracket: Align
 AllowAllConstructorInitializersOnNextLine: true
-AllowShortBlocksOnASingleLine: true
+AllowShortBlocksOnASingleLine: Never
 AllowShortFunctionsOnASingleLine: true
 
 AlwaysBreakTemplateDeclarations: Yes
