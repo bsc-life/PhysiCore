@@ -195,7 +195,7 @@ int main()
 				dirichlet_duration = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
 			}
 
-#pragma omp master
+#pragma omp masked
 			std::cout << "Diffusion time: " << diffusion_duration << " ms,\t Secretion time: " << secretion_duration
 					  << " ms,\t Bulk time: " << bulk_duration << " ms,\t Dirichlet time: " << dirichlet_duration
 					  << " ms" << std::endl;

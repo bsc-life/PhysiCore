@@ -201,7 +201,7 @@ int main()
 				positions_duration = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
 			}
 
-#pragma omp master
+#pragma omp masked
 			std::cout << "Neighbors time: " << neighbors_duration << " ms,\t Forces time: " << forces_duration
 					  << " ms,\t Motility time: " << motility_duration
 					  << " ms,\t Basement membrane time: " << basement_membrane_duration

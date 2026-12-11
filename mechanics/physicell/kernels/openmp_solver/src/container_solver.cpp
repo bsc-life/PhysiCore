@@ -53,7 +53,7 @@ void container_solver::update_cell_container_for_phenotype(environment& e)
 {
 	auto& data = retrieve_agent_data(*e.agents);
 
-#pragma omp master
+#pragma omp masked
 	{
 		for (std::size_t i = e.agents->size(); i > 0; i--)
 		{
