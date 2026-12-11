@@ -9,4 +9,6 @@ runs:
       uses: jimver/cuda-toolkit@v0.2.36
       with:
         method: 'network'
+        # The Ubuntu 26.04 NVIDIA repo only ships CUDA >= 13.3 (13.2 is missing)
+        cuda: '13.3.1'
         sub-packages: ${{ runner.os == 'Linux' && '["nvcc"]' || '["crt", "cudart", "nvcc", "nvvm"]' }}
