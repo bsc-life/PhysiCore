@@ -14,9 +14,10 @@ PhysiCore is a modular C++20 framework for agent-based multicellular simulations
 **Public vs Internal APIs**: Headers in `*/include/` are public stable APIs. Implementation details in `*/src/` are private. All libraries provide namespace aliases (e.g., `physicore::common`, `physicore::reactions-diffusion::biofvm`).
 
 **Pluggable Solver Pattern**: The `solver_registry` enables runtime selection of diffusion backends:
-- Backends self-register via `registry_adder<SolverT>` template in their registration units
+- Each backend exposes `register_solver(solver_registry&)` that calls `registry.register_type<SolverT>("name")`
 - See `reactions-diffusion/biofvm/kernels/{openmp_solver,thrust_solver}/src/register_solver.cpp`
-- Registration happens at static initialization in `solver_registry_attach.cpp`
+- `solver_registry::instance()` fills itself on first use from `register_builtin_solvers()` in `solver_registry.cpp`; add new backends there (explicit calls avoid the linker dropping unreferenced objects)
+- `registry_adder<SolverT>` remains available for runtime/test registration
 - Use `solver_registry::instance().get("solver_name")` to instantiate solvers
 
 **Key Abstraction**: `timestep_executor` (in `common/timestep_executor.h`) defines the simulation loop contract:

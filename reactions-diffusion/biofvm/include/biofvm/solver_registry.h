@@ -1,7 +1,5 @@
 #pragma once
 
-#include <string>
-
 #include <common/registry.h>
 
 #include "solver.h"
@@ -12,7 +10,6 @@ class solver_registry : public physicore::factory_registry<solver>
 {
 public:
 	static solver_registry& instance();
-	ptr_t get(const std::string& name);
 };
 
 template <typename T>
