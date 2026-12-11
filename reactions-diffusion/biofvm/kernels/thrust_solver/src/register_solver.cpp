@@ -5,8 +5,8 @@
 #include "namespace_config.h"
 #include "thrust_solver.h"
 
-void physicore::reactions_diffusion::biofvm::kernels::PHYSICORE_THRUST_SOLVER_NAMESPACE::attach_to_registry()
+void physicore::reactions_diffusion::biofvm::kernels::PHYSICORE_THRUST_SOLVER_NAMESPACE::register_solver(
+	solver_registry& registry)
 {
-	static const physicore::reactions_diffusion::biofvm::registry_adder<thrust_solver> thrust_solver_adder(
-		PHYSICORE_THRUST_SOLVER_REGISTRY_NAME);
+	registry.register_type<thrust_solver>(PHYSICORE_THRUST_SOLVER_REGISTRY_NAME);
 }

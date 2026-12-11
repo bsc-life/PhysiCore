@@ -1,7 +1,5 @@
 #include "solver_registry.h"
 
-#include <mutex>
-
 #include "openmp_solver/register_solver.h"
 
 #if defined(PHYSICORE_HAS_TBB_THRUST) or defined(PHYSICORE_HAS_CUDA_THRUST)
@@ -10,26 +8,28 @@
 
 using namespace physicore::reactions_diffusion::biofvm;
 
-solver_registry& solver_registry::instance()
-{
-	static solver_registry r;
-	return r;
-}
+namespace {
 
-solver_registry::ptr_t solver_registry::get(const std::string& name)
+// To add a new built-in solver, add one line here.
+void register_builtin_solvers(solver_registry& registry)
 {
-	if (this == &instance())
-	{
-		static std::once_flag attach_flag;
-		std::call_once(attach_flag, [] {
-			kernels::openmp_solver::attach_to_registry();
+	kernels::openmp_solver::register_solver(registry);
 #ifdef PHYSICORE_HAS_TBB_THRUST
-			kernels::tbb_thrust_solver::attach_to_registry();
+	kernels::tbb_thrust_solver::register_solver(registry);
 #endif
 #ifdef PHYSICORE_HAS_CUDA_THRUST
-			kernels::cuda_thrust_solver::attach_to_registry();
+	kernels::cuda_thrust_solver::register_solver(registry);
 #endif
-		});
-	}
-	return factory_registry<solver>::get_from_registry(name);
+}
+
+} // namespace
+
+solver_registry& solver_registry::instance()
+{
+	static solver_registry r = [] {
+		solver_registry registry;
+		register_builtin_solvers(registry);
+		return registry;
+	}();
+	return r;
 }
