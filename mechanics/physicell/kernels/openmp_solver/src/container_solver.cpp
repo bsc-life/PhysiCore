@@ -53,7 +53,7 @@ void container_solver::update_cell_container_for_phenotype(environment& e)
 {
 	auto& data = retrieve_agent_data(*e.agents);
 
-#pragma omp masked
+#pragma omp single
 	{
 		for (std::size_t i = e.agents->size(); i > 0; i--)
 		{
@@ -61,7 +61,6 @@ void container_solver::update_cell_container_for_phenotype(environment& e)
 						  e.removals_count);
 		}
 	}
-#pragma omp barrier
 }
 
 } // namespace physicore::mechanics::physicell::kernels::openmp_solver
