@@ -1,5 +1,7 @@
 #include "solver_registry.h"
 
+#include <mutex>
+
 #include "openmp_solver/register_solver.h"
 
 #if defined(PHYSICORE_HAS_TBB_THRUST) or defined(PHYSICORE_HAS_CUDA_THRUST)
@@ -14,18 +16,20 @@ solver_registry& solver_registry::instance()
 	return r;
 }
 
-struct attachment_point
+solver_registry::ptr_t solver_registry::get(const std::string& name)
 {
-	attachment_point()
+	if (this == &instance())
 	{
-		kernels::openmp_solver::attach_to_registry();
+		static std::once_flag attach_flag;
+		std::call_once(attach_flag, [] {
+			kernels::openmp_solver::attach_to_registry();
 #ifdef PHYSICORE_HAS_TBB_THRUST
-		kernels::tbb_thrust_solver::attach_to_registry();
+			kernels::tbb_thrust_solver::attach_to_registry();
 #endif
 #ifdef PHYSICORE_HAS_CUDA_THRUST
-		kernels::cuda_thrust_solver::attach_to_registry();
+			kernels::cuda_thrust_solver::attach_to_registry();
 #endif
+		});
 	}
-};
-
-static const attachment_point ap;
+	return factory_registry<solver>::get_from_registry(name);
+}

@@ -19,7 +19,6 @@ mechanical_agent_container make_mechanical_agent_container()
 
 	return mechanical_agent_container(std::move(base_data), std::move(data));
 }
-} // namespace
 
 class MechanicalAgentContainerTest : public ::testing::Test
 {
@@ -31,6 +30,7 @@ protected:
 		// Container starts empty
 	}
 };
+} // namespace
 
 TEST_F(MechanicalAgentContainerTest, ContainerStartsEmpty) { EXPECT_EQ(container.size(), 0); }
 

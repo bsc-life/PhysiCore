@@ -9,6 +9,7 @@
 using namespace physicore;
 using namespace physicore::mechanics::physicell;
 
+namespace {
 class mock_diffusion_interface : public reactions_diffusion::reactions_diffusion_interface
 {
 public:
@@ -28,7 +29,6 @@ public:
 	void serialize_state(real_t /*current_time*/) override {}
 };
 
-namespace {
 mechanical_agent_interface* setup_chemotaxis_environment(environment& env,
 														 std::shared_ptr<mock_diffusion_interface>& diffusion)
 {
@@ -36,7 +36,6 @@ mechanical_agent_interface* setup_chemotaxis_environment(environment& env,
 	env.diffusion = diffusion;
 	return env.agents->create();
 }
-} // namespace
 
 class agent_retriever : public generic_agent_solver<mechanical_agent>
 {
@@ -46,6 +45,7 @@ public:
 
 class UpdateMotilityTest : public ::testing::TestWithParam<index_t>
 {};
+} // namespace
 
 TEST_P(UpdateMotilityTest, NonMotileAgentIsUnchanged)
 {

@@ -45,6 +45,7 @@ std::unique_ptr<microenvironment> default_microenv(cartesian_mesh mesh)
 }
 } // namespace
 
+namespace {
 struct test_functor : device_bulk_functor
 {
 	PHYSICORE_THRUST_DEVICE_FN real_t supply_rates(index_t s, index_t x, index_t y, index_t z) override
@@ -68,6 +69,7 @@ struct test_functor : device_bulk_functor
 		return 0;
 	}
 };
+} // namespace
 
 TEST(PREPEND_TEST_NAME(ThrustBulkSolverTest), SimulateBulkSource)
 {

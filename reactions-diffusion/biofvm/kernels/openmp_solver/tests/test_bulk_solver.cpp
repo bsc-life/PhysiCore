@@ -36,6 +36,7 @@ std::unique_ptr<microenvironment> default_microenv(cartesian_mesh mesh)
 }
 } // namespace
 
+namespace {
 struct test_functor : bulk_functor
 {
 	real_t supply_rates(index_t s, index_t x, index_t y, index_t z) override
@@ -59,6 +60,7 @@ struct test_functor : bulk_functor
 		return 0;
 	}
 };
+} // namespace
 
 TEST(BulkSolverTest, SimulateBulkSource)
 {

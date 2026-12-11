@@ -51,6 +51,7 @@ void make_agents(microenvironment& m, index_t count, bool conflict)
 } // namespace
 
 // --- bulk functors -------------------------------------------------
+namespace {
 struct bench_functor : device_bulk_functor
 {
 	PHYSICORE_THRUST_DEVICE_FN real_t supply_rates(index_t s, index_t /*x*/, index_t /*y*/, index_t /*z*/) override
@@ -68,6 +69,7 @@ struct bench_functor : device_bulk_functor
 		return 0.01 * static_cast<real_t>(s + 1);
 	}
 };
+} // namespace
 
 /**
  * @brief Benchmark for reaction-diffusion solvers in a microenvironment.

@@ -1,5 +1,7 @@
 #include "solver_registry.h"
 
+#include <mutex>
+
 #include "openmp_solver/register_solver.h"
 
 namespace physicore::mechanics::physicell {
@@ -10,11 +12,14 @@ solver_registry& solver_registry::instance()
 	return r;
 }
 
-struct attachment_point
+solver_registry::ptr_t solver_registry::get(const std::string& name)
 {
-	attachment_point() { kernels::openmp_solver::attach_to_registry(); }
-};
-
-static const attachment_point ap;
+	if (this == &instance())
+	{
+		static std::once_flag attach_flag;
+		std::call_once(attach_flag, [] { kernels::openmp_solver::attach_to_registry(); });
+	}
+	return factory_registry<solver>::get_from_registry(name);
+}
 
 } // namespace physicore::mechanics::physicell

@@ -45,7 +45,7 @@ class generic_agent_impl_container : public generic_agent_interface_container<ty
 protected:
 	friend generic_agent_solver<AgentType>;
 
-	typename AgentType::DataType& data;
+	AgentType::DataType& data;
 
 public:
 	explicit generic_agent_impl_container(AgentType::DataType& data) : data(data) {}

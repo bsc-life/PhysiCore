@@ -11,6 +11,7 @@ namespace physicore::mechanics::physicell::tests {
 using namespace physicore;
 using namespace physicore::mechanics::physicell;
 
+namespace {
 // Mock solver for testing
 class MockSolver : public solver
 {
@@ -34,6 +35,7 @@ public:
 
 class EnvironmentTest : public ::testing::Test
 {};
+} // namespace
 
 // Test constructor and basic initialization
 TEST_F(EnvironmentTest, ConstructorInitializesEnvironment)

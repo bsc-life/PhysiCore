@@ -8,8 +8,10 @@ namespace physicore::mechanics::physicell::tests {
 using namespace physicore;
 using namespace physicore::mechanics::physicell;
 
+namespace {
 class RegistryTest : public ::testing::Test
 {};
+} // namespace
 
 // Test registry covers the if body in registry.h::37 (key not found case)
 TEST_F(RegistryTest, GetNonExistentSolverReturnsNullptr)

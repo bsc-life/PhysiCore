@@ -70,6 +70,7 @@ void make_agents(environment& e, position_solver& p_solver, index_t count, real_
 }
 } // namespace
 
+namespace {
 class mock_diffusion_interface : public reactions_diffusion::reactions_diffusion_interface
 {
 public:
@@ -88,6 +89,7 @@ public:
 	void run_single_timestep() override {}
 	void serialize_state(real_t /*current_time*/) override {}
 };
+} // namespace
 
 /**
  * @brief Benchmark for the physicell OpenMP position solver.

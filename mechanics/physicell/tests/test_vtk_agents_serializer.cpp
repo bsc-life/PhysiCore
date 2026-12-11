@@ -148,7 +148,6 @@ void assert_affinities(vtkPointData* point_data)
 	expect_scalar(point_data, "substrate_1_chemotactic_sensitivity", 0.02);
 }
 
-} // namespace
 
 class VtkMechanicsAgentsSerializerTest : public ::testing::Test
 {
@@ -170,6 +169,7 @@ protected:
 		}
 	}
 };
+} // namespace
 
 TEST_F(VtkMechanicsAgentsSerializerTest, ConstructorCreatesOutputDirectories)
 {

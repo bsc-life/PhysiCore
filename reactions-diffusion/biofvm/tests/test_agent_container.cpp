@@ -21,7 +21,7 @@ TEST(AgentContainerTest, CreateAndRemove)
 	agent_container container = make_agent_container();
 	agent* agent1 = container.create();
 	EXPECT_NE(agent1, nullptr);
-	agent* agent2 = container.create();
+	agent const* agent2 = container.create();
 	EXPECT_NE(agent2, nullptr);
 	EXPECT_NE(agent1, agent2);
 	container.remove_agent(agent1);
@@ -29,8 +29,10 @@ TEST(AgentContainerTest, CreateAndRemove)
 	EXPECT_NE(container.create(), nullptr);
 }
 
+namespace {
 class RemoveAgentTest : public ::testing::TestWithParam<std::tuple<int, bool>>
 {};
+} // namespace
 
 TEST_P(RemoveAgentTest, RemoveAgentsAndCheckProperties)
 {
