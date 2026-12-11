@@ -175,12 +175,14 @@ TEST(MicroenvironmentBuilder, AddBoundaryDirichletConditionsThrows)
 		builder.add_boundary_dirichlet_conditions(0, mins_values, maxs_values, mins_conditions, maxs_conditions));
 }
 
+namespace {
 struct test_functor : bulk_functor
 {
 	real_t supply_rates(index_t /*s*/, index_t /*x*/, index_t /*y*/, index_t /*z*/) override { return 42; }
 	real_t uptake_rates(index_t /*s*/, index_t /*x*/, index_t /*y*/, index_t /*z*/) override { return 1; }
 	real_t supply_target_densities(index_t /*s*/, index_t /*x*/, index_t /*y*/, index_t /*z*/) override { return 2; }
 };
+} // namespace
 
 TEST(MicroenvironmentBuilder, BulkFunctionsAndInternalizedSubstrates)
 {

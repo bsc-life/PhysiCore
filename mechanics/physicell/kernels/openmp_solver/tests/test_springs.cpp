@@ -5,6 +5,7 @@
 using namespace physicore;
 using namespace physicore::mechanics::physicell;
 
+namespace {
 class UpdateSpringAttachmentsComplexTest : public ::testing::TestWithParam<index_t>
 {};
 
@@ -13,6 +14,7 @@ class agent_retriever : public physicore::generic_agent_solver<mechanical_agent>
 public:
 	using physicore::generic_agent_solver<mechanical_agent>::retrieve_agent_data;
 };
+} // namespace
 
 TEST(UpdateSpringAttachmentsTest, Simple2D)
 {

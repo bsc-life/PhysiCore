@@ -7,6 +7,7 @@
 using namespace physicore;
 using namespace physicore::reactions_diffusion::biofvm;
 
+namespace {
 class AgentTest : public ::testing::Test
 {
 protected:
@@ -24,6 +25,7 @@ protected:
 	base_agent_data base_data;
 	agent_data data = agent_data(base_data, 2);
 };
+} // namespace
 
 TEST_F(AgentTest, SecretionRates)
 {

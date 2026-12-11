@@ -10,6 +10,7 @@ namespace physicore::mechanics::physicell::tests {
 using namespace physicore;
 using namespace physicore::mechanics::physicell;
 
+namespace {
 class MechanicalAgentTest : public ::testing::Test
 {
 protected:
@@ -40,6 +41,7 @@ protected:
 		data.add();
 	}
 };
+} // namespace
 
 TEST_F(MechanicalAgentTest, Position)
 {

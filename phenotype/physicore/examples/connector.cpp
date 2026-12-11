@@ -16,11 +16,12 @@
 
 using namespace physicore;
 
+namespace {
 struct physicore_agent_data
 {
 	// Combined agents have no data beyond the subsystem storages.
 	void add() {}
-	void remove_at(index_t) {}
+	void remove_at(index_t /*position*/) {}
 };
 
 class physicore_agent : public reactions_diffusion::biofvm::agent, public mechanics::physicell::mechanical_agent
@@ -41,6 +42,7 @@ public:
 
 	std::span<real_t> position() override { return reactions_diffusion::biofvm::agent::position(); }
 };
+} // namespace
 
 int main(int argc, char** argv)
 {
@@ -53,7 +55,7 @@ int main(int argc, char** argv)
 
 	constexpr real_t timestep = 0.1;
 	constexpr index_t steps = 10;
-	cartesian_mesh mesh(3, { 0, 0, 0 }, { 1000, 1000, 1000 }, { 20, 20, 20 });
+	const cartesian_mesh mesh(3, { 0, 0, 0 }, { 1000, 1000, 1000 }, { 20, 20, 20 });
 
 	reactions_diffusion::biofvm::microenvironment_builder diffusion_builder;
 	diffusion_builder.resize(mesh.dims, mesh.bounding_box_mins, mesh.bounding_box_maxs, mesh.voxel_shape);
@@ -63,7 +65,7 @@ int main(int argc, char** argv)
 	diffusion_builder.set_time_step(timestep);
 	diffusion_builder.set_simulation_time(steps * timestep);
 	diffusion_builder.add_density("oxygen", "dimensionless", 10.0, 0.0, 1.0);
-	std::shared_ptr<reactions_diffusion::biofvm::microenvironment> micro_env = diffusion_builder.build();
+	const std::shared_ptr<reactions_diffusion::biofvm::microenvironment> micro_env = diffusion_builder.build();
 
 	mechanics::physicell::environment_builder mechanics_builder;
 	mechanics_builder.resize(mesh.dims, mesh.bounding_box_mins, mesh.bounding_box_maxs, mesh.voxel_shape);

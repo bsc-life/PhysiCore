@@ -20,6 +20,7 @@
 using namespace physicore;
 using namespace physicore::reactions_diffusion::biofvm;
 
+namespace {
 class VtkAgentsSerializerTest : public ::testing::Test
 {
 protected:
@@ -69,6 +70,7 @@ protected:
 
 	std::filesystem::path test_output_dir;
 };
+} // namespace
 
 TEST_F(VtkAgentsSerializerTest, ConstructorInitialization)
 {

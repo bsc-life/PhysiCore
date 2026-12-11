@@ -9,6 +9,7 @@
 using namespace physicore;
 using namespace physicore::reactions_diffusion::biofvm;
 
+namespace {
 class ConfigReaderTest : public ::testing::Test
 {
 protected:
@@ -108,6 +109,7 @@ protected:
 		}
 	}
 };
+} // namespace
 
 TEST_F(ConfigReaderTest, ParsePhysiCellConfigFile)
 {

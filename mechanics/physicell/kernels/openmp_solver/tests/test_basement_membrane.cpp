@@ -5,8 +5,10 @@
 using namespace physicore;
 using namespace physicore::mechanics::physicell;
 
+namespace {
 class UpdateBasementMembraneTest : public ::testing::TestWithParam<index_t>
 {};
+} // namespace
 
 TEST_P(UpdateBasementMembraneTest, SimpleEdge)
 {

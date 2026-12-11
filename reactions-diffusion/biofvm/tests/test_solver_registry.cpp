@@ -6,6 +6,7 @@
 using namespace physicore;
 using namespace physicore::reactions_diffusion::biofvm;
 
+namespace {
 class mock_solver : public solver
 {
 public:
@@ -28,10 +29,11 @@ public:
 	void reinitialize_dirichlet(microenvironment& /*m*/) override {}
 	void recompute_positional_data(microenvironment& /*m*/) override {}
 };
+} // namespace
 
 TEST(SolverRegistryTest, CheckPresentSolvers)
 {
-	auto registry = solver_registry::instance();
+	auto& registry = solver_registry::instance();
 
 	EXPECT_NE(registry.get("openmp_solver"), nullptr);
 

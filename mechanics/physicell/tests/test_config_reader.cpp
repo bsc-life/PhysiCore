@@ -43,7 +43,6 @@ std::string create_complete_xml(const std::string& microenv_section, const std::
 		   + domain + overall + microenv_section + cell_defs_section + initial_conditions_section + R"(
 	</PhysiCell_settings>)";
 }
-} // namespace
 
 class MechanicsConfigReaderTest : public ::testing::Test
 {
@@ -67,6 +66,7 @@ protected:
 		ofs.close();
 	}
 };
+} // namespace
 
 // ============================================================================
 // TESTS FOR DOMAIN CONFIGURATION

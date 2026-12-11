@@ -289,8 +289,10 @@ TEST(UpdateCellForcesTest, AdhesionDependsOnAffinities)
 	EXPECT_NEAR(data.velocity[2], 0, kTolerance);
 }
 
+namespace {
 class SolvePairComplexTest : public ::testing::TestWithParam<index_t>
 {};
+} // namespace
 
 TEST(SolvePair, RepulsiveForce1D_Overlapping)
 {

@@ -22,8 +22,10 @@ TEST(BaseAgentContainerTest, CreateAndRemove)
 	EXPECT_NE(container.create(), nullptr);
 }
 
+namespace {
 class RemoveAgentTest : public ::testing::TestWithParam<int>
 {};
+} // namespace
 
 TEST_P(RemoveAgentTest, RemoveAgentsAndCheckPositions)
 {
@@ -61,6 +63,7 @@ TEST_P(RemoveAgentTest, RemoveAgentsAndCheckPositions)
 
 INSTANTIATE_TEST_SUITE_P(BaseAgentContainerTest, RemoveAgentTest, ::testing::Values(0, 1, 2));
 
+namespace {
 class diffusion_agent_data
 {
 public:
@@ -165,6 +168,7 @@ class mech_retriever : public generic_agent_solver<mechanics_agent>
 public:
 	using generic_agent_solver<mechanics_agent>::retrieve_agent_data;
 };
+} // namespace
 
 TEST(BaseAgentContainerTest, Instantiation)
 {

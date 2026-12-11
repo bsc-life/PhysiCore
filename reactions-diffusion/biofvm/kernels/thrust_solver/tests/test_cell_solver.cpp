@@ -133,10 +133,10 @@ void set_default_agent_values(agent_interface* a, index_t rates_offset, index_t 
 	for (index_t i = 0; i < dims; ++i)
 		a->position()[i] = position[i];
 }
-} // namespace
 
 class RecomputeTest : public testing::TestWithParam<std::tuple<bool, bool>>
 {};
+} // namespace
 
 #if THRUST_DEVICE_SYSTEM == THRUST_DEVICE_SYSTEM_CUDA
 INSTANTIATE_TEST_SUITE_P(cudaThrustCellSolverTest, RecomputeTest,
@@ -414,11 +414,13 @@ TEST_P(RecomputeTest, Simple3D)
 	}
 }
 
+namespace {
 class agent_retriever : public generic_agent_solver<agent>
 {
 public:
 	using generic_agent_solver<agent>::retrieve_agent_data;
 };
+} // namespace
 
 TEST_P(RecomputeTest, Conflict)
 {
