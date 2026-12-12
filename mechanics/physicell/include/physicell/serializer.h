@@ -3,12 +3,13 @@
 #include <memory>
 
 #include <common/types.h>
+#include <physicell/physicell_export.h>
 
 namespace physicore::mechanics::physicell {
 
 class environment;
 
-class serializer
+class PHYSICELL_EXPORT serializer
 {
 public:
 	serializer() = default;

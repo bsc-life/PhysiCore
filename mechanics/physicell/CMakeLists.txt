@@ -6,7 +6,7 @@ add_library(mechanics.physicell_iface INTERFACE)
 include(GenerateExportHeader)
 generate_export_header(
   mechanics.physicell BASE_NAME physicell EXPORT_FILE_NAME
-  ${CMAKE_CURRENT_BINARY_DIR}/include/mechanics/physicell/physicell_export.h)
+  ${CMAKE_CURRENT_BINARY_DIR}/include/physicell/physicell_export.h)
 
 if(${BUILD_SHARED_LIBS})
   set_target_properties(
@@ -33,8 +33,10 @@ target_sources(
     HEADERS
     BASE_DIRS
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_BINARY_DIR}/include"
     FILES
     ${PUBLIC_INC}
+    "${CMAKE_CURRENT_BINARY_DIR}/include/physicell/physicell_export.h"
     BASE_DIRS
     "${CMAKE_SOURCE_DIR}/reactions-diffusion/include"
     FILES
@@ -47,8 +49,14 @@ target_include_directories(
             $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/physicell>)
 
 target_sources(
-  mechanics.physicell_iface INTERFACE FILE_SET HEADERS BASE_DIRS
-                                      "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  mechanics.physicell_iface
+  INTERFACE FILE_SET HEADERS BASE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
+            "${CMAKE_CURRENT_BINARY_DIR}/include")
+
+if(NOT BUILD_SHARED_LIBS)
+  target_compile_definitions(mechanics.physicell_iface
+                             INTERFACE PHYSICELL_STATIC_DEFINE)
+endif()
 
 target_link_libraries(mechanics.physicell_internal_iface
                       INTERFACE common reactions-diffusion.interface)
@@ -66,6 +74,10 @@ target_link_libraries(
   mechanics.physicell
   PRIVATE mechanics.physicell_internal_iface
   PUBLIC common)
+
+if(NOT BUILD_SHARED_LIBS)
+  target_compile_definitions(mechanics.physicell PUBLIC PHYSICELL_STATIC_DEFINE)
+endif()
 
 add_subdirectory(kernels/openmp_solver)
 

@@ -5,6 +5,7 @@
 #include <common/mesh.h>
 #include <common/timestep_executor.h>
 #include <common/types.h>
+#include <physicell/physicell_export.h>
 #include <reactions_diffusion/reactions_diffusion_interface.h>
 
 #include "mechanical_agent_container.h"
@@ -14,7 +15,7 @@
 
 namespace physicore::mechanics::physicell {
 
-class environment : public timestep_executor
+class PHYSICELL_EXPORT environment : public timestep_executor
 {
 public:
 	environment(const cartesian_mesh& mesh, index_t agent_types_count, index_t substrates_count, real_t timestep);
