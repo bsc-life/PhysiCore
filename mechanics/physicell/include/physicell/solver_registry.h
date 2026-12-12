@@ -1,14 +1,13 @@
 #pragma once
 
-#include <string>
-
 #include <common/registry.h>
+#include <physicell/physicell_export.h>
 
 #include "solver.h"
 
 namespace physicore::mechanics::physicell {
 
-class solver_registry : public physicore::factory_registry<solver>
+class PHYSICELL_EXPORT solver_registry : public physicore::factory_registry<solver>
 {
 public:
 	static solver_registry& instance();

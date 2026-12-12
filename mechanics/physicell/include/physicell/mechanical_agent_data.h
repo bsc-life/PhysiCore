@@ -3,6 +3,7 @@
 #include <common/base_agent_data.h>
 #include <common/types.h>
 #include <physicell/migration_bias_functor.h>
+#include <physicell/physicell_export.h>
 
 #include "mechanical_agent_interface.h"
 
@@ -74,7 +75,7 @@ struct state_properties
 	std::vector<cell_flag_t> flags; // state flag per agent
 };
 
-struct mechanical_agent_data
+struct PHYSICELL_EXPORT mechanical_agent_data
 {
 public:
 	physicore::base_agent_data_generic_storage<std::vector>& base_data;

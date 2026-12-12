@@ -3,12 +3,13 @@
 #include <optional>
 
 #include <common/types.h>
+#include <physicell/physicell_export.h>
 
 #include "environment.h"
 
 namespace physicore::mechanics::physicell {
 
-class environment_builder
+class PHYSICELL_EXPORT environment_builder
 {
 	real_t timestep = 0.1;
 	real_t simulation_time = 0.0;

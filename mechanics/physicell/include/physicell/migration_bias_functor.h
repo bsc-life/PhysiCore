@@ -4,6 +4,7 @@
 #include <memory>
 
 #include <common/types.h>
+#include <physicell/physicell_export.h>
 
 namespace physicore::mechanics::physicell {
 
@@ -15,7 +16,7 @@ enum class migration_bias_type : std::uint8_t
 	ADVANCED_NORMALIZED
 };
 
-class migration_bias_functor
+class PHYSICELL_EXPORT migration_bias_functor
 {
 public:
 	migration_bias_functor() = default;

@@ -46,8 +46,10 @@ target_sources(
   INTERFACE FILE_SET HEADERS BASE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/include"
             "${CMAKE_CURRENT_BINARY_DIR}/include")
 
-target_compile_definitions(reactions-diffusion.biofvm_iface
-                           INTERFACE BIOFVM_STATIC_DEFINE)
+if(NOT BUILD_SHARED_LIBS)
+  target_compile_definitions(reactions-diffusion.biofvm_iface
+                             INTERFACE BIOFVM_STATIC_DEFINE)
+endif()
 
 target_link_libraries(reactions-diffusion.biofvm_internal_iface
                       INTERFACE common reactions-diffusion.interface)
@@ -65,6 +67,11 @@ target_link_libraries(
   reactions-diffusion.biofvm
   PRIVATE reactions-diffusion.biofvm_internal_iface
   PUBLIC common reactions-diffusion.interface)
+
+if(NOT BUILD_SHARED_LIBS)
+  target_compile_definitions(reactions-diffusion.biofvm
+                             PUBLIC BIOFVM_STATIC_DEFINE)
+endif()
 
 # Thrust is only supported on Windows and Linux
 if(CMAKE_SYSTEM_NAME STREQUAL "Windows" OR CMAKE_SYSTEM_NAME STREQUAL "Linux")

@@ -6,14 +6,15 @@
 
 #include <common/base_agent_generic_storage.h>
 #include <common/types.h>
+#include <physicell/physicell_export.h>
 
 #include "mechanical_agent_data.h"
 #include "mechanical_agent_interface.h"
 
 namespace physicore::mechanics::physicell {
 
-class mechanical_agent : public physicore::base_agent_generic_storage<base_agent_data>,
-						 public virtual mechanical_agent_interface
+class PHYSICELL_EXPORT mechanical_agent : public physicore::base_agent_generic_storage<base_agent_data>,
+										  public virtual mechanical_agent_interface
 {
 protected:
 	mechanical_agent_data& data;
