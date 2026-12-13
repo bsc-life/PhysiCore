@@ -49,7 +49,7 @@ void remove_single(index_t i, const cell_flag_t* PHYSICORE_RESTRICT flag,
 
 } // namespace
 
-void container_solver::update_cell_container_for_phenotype(environment& e)
+void container_solver::remove_flagged(environment& e)
 {
 	auto& data = retrieve_agent_data(*e.agents);
 

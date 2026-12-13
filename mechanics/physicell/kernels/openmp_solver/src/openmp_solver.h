@@ -2,6 +2,7 @@
 
 #include <physicell/solver.h>
 
+#include "container_solver.h"
 #include "position_solver.h"
 
 namespace physicore::mechanics::physicell::kernels::openmp_solver {
@@ -11,6 +12,7 @@ class openmp_solver : public solver
 	bool initialized = false;
 
 	position_solver mechanics_position_solver;
+	container_solver mechanics_container_solver;
 
 public:
 	void initialize(environment& e) override;

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "openmp_solver.h"
 #include "position_solver.h"
 
 using namespace physicore;
@@ -167,6 +168,95 @@ TEST_P(UpdateBasementMembraneTest, NoMove)
 
 	for (index_t d = 0; d < dims; ++d)
 		EXPECT_DOUBLE_EQ(a1->position()[d], -500);
+}
+
+TEST_P(UpdateBasementMembraneTest, PositionUpdateStopsAgentsOutsideDomain)
+{
+	const index_t dims = GetParam();
+	for (index_t axis = 0; axis < dims; ++axis)
+	{
+		for (const real_t direction : { -1.0, 1.0 })
+		{
+			environment env({ dims, { -10, -10, -10 }, { 10, 10, 10 }, { 2, 2, 2 } }, 1, 1, 2);
+			auto* agent = env.agents->create();
+			agent->is_movable() = 1;
+			agent->flag() = cell_flag_t::DIVIDE;
+			for (index_t d = 0; d < dims; ++d)
+			{
+				agent->position()[d] = d == axis ? direction * 8 : 0;
+				agent->velocity()[d] = d == axis ? direction : 1;
+				agent->previous_velocity()[d] = 0;
+			}
+
+			kernels::openmp_solver::position_solver solver;
+			solver.update_positions(env);
+
+			EXPECT_EQ(agent->is_movable(), 0);
+			EXPECT_EQ(agent->flag(), cell_flag_t::REMOVE);
+			for (index_t d = 0; d < dims; ++d)
+			{
+				EXPECT_DOUBLE_EQ(agent->position()[d], d == axis ? direction * 11 : 3);
+				EXPECT_DOUBLE_EQ(agent->previous_velocity()[d], d == axis ? direction : 1);
+				EXPECT_DOUBLE_EQ(agent->velocity()[d], 0);
+			}
+
+			solver.update_positions(env);
+			EXPECT_DOUBLE_EQ(agent->position()[axis], direction * 11);
+		}
+	}
+}
+
+TEST_P(UpdateBasementMembraneTest, PositionUpdateKeepsDomainBoundsMovable)
+{
+	const index_t dims = GetParam();
+	for (index_t axis = 0; axis < dims; ++axis)
+	{
+		for (const real_t direction : { -1.0, 1.0 })
+		{
+			environment env({ dims, { -10, -10, -10 }, { 10, 10, 10 }, { 2, 2, 2 } }, 1, 1, 2);
+			auto* agent = env.agents->create();
+			agent->is_movable() = 1;
+			agent->position()[axis] = direction * 7;
+			agent->velocity()[axis] = direction;
+			agent->previous_velocity()[axis] = 0;
+			agent->flag() = cell_flag_t::DIVIDE;
+
+			kernels::openmp_solver::position_solver solver;
+			solver.update_positions(env);
+
+			EXPECT_DOUBLE_EQ(agent->position()[axis], direction * 10);
+			EXPECT_EQ(agent->is_movable(), 1);
+			EXPECT_EQ(agent->flag(), cell_flag_t::DIVIDE);
+		}
+	}
+}
+
+TEST_P(UpdateBasementMembraneTest, SolverRemovesOutOfDomainAgentsBeforeNextIteration)
+{
+	const index_t dims = GetParam();
+	environment env({ dims, { -10, -10, -10 }, { 10, 10, 10 }, { 2, 2, 2 } }, 1, 1, 2);
+	auto* departing = env.agents->create();
+	departing->position()[0] = 8;
+	departing->velocity()[0] = 1;
+	departing->radius() = 1;
+	departing->is_movable() = 1;
+
+	auto* remaining = env.agents->create();
+	remaining->position()[0] = -8;
+	remaining->radius() = 1;
+	remaining->is_movable() = 1;
+
+	kernels::openmp_solver::openmp_solver solver;
+	solver.initialize(env);
+#pragma omp parallel num_threads(2)
+	{
+		solver.solve(env, 2);
+	}
+
+	ASSERT_EQ(env.agents->size(), 1);
+	EXPECT_EQ(env.removals_count, 1);
+	EXPECT_DOUBLE_EQ(env.agents->get_agent_at(0)->position()[0], -8);
+	EXPECT_EQ(env.agents->get_agent_at(0)->flag(), cell_flag_t::NONE);
 }
 
 INSTANTIATE_TEST_SUITE_P(Dimensions, UpdateBasementMembraneTest, ::testing::Values(index_t(1), index_t(2), index_t(3)));

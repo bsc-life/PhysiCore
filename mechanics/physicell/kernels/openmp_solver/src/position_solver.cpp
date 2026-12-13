@@ -412,7 +412,8 @@ void update_spring_attachments_internal(index_t agents_count, real_t time_step, 
 template <index_t dims>
 void update_positions_internal(index_t agents_count, real_t time_step, real_t* PHYSICORE_RESTRICT position,
 							   real_t* PHYSICORE_RESTRICT velocity, real_t* PHYSICORE_RESTRICT previous_velocity,
-							   const std::uint8_t* PHYSICORE_RESTRICT is_movable)
+							   std::uint8_t* PHYSICORE_RESTRICT is_movable, cell_flag_t* PHYSICORE_RESTRICT flags,
+							   const cartesian_mesh& mesh)
 {
 #pragma omp for
 	for (index_t i = 0; i < agents_count; i++)
@@ -430,6 +431,13 @@ void update_positions_internal(index_t agents_count, real_t time_step, real_t* P
 
 			previous_velocity[i * dims + d] = velocity[i * dims + d];
 			velocity[i * dims + d] = 0;
+
+			if (position[i * dims + d] < (real_t)mesh.bounding_box_mins[d]
+				|| position[i * dims + d] > (real_t)mesh.bounding_box_maxs[d])
+			{
+				is_movable[i] = 0;
+				flags[i] = cell_flag_t::REMOVE;
+			}
 		}
 	}
 }
@@ -626,15 +634,15 @@ void position_solver::update_positions(environment& e)
 	if (dims == 1)
 		update_positions_internal<1>(data.agents_count, e.mechanics_timestep, data.base_data.positions.data(),
 									 data.velocity.data(), data.previous_velocity.data(),
-									 data.state_data.is_movable.data());
+									 data.state_data.is_movable.data(), data.state_data.flags.data(), e.mesh);
 	else if (dims == 2)
 		update_positions_internal<2>(data.agents_count, e.mechanics_timestep, data.base_data.positions.data(),
 									 data.velocity.data(), data.previous_velocity.data(),
-									 data.state_data.is_movable.data());
+									 data.state_data.is_movable.data(), data.state_data.flags.data(), e.mesh);
 	else if (dims == 3)
 		update_positions_internal<3>(data.agents_count, e.mechanics_timestep, data.base_data.positions.data(),
 									 data.velocity.data(), data.previous_velocity.data(),
-									 data.state_data.is_movable.data());
+									 data.state_data.is_movable.data(), data.state_data.flags.data(), e.mesh);
 }
 
 } // namespace physicore::mechanics::physicell::kernels::openmp_solver
