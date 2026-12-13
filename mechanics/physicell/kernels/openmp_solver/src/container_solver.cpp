@@ -1,6 +1,6 @@
 #include "container_solver.h"
 
-#include <algorithm>
+#include <common/macros.h>
 
 #include "physicell/mechanical_agent_interface.h"
 

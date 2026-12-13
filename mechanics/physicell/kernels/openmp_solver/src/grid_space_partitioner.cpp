@@ -1,5 +1,6 @@
 #include "grid_space_partitioner.h"
 
+#include <common/macros.h>
 #include <noarr/structures/extra/shortcuts.hpp>
 
 namespace physicore::mechanics::physicell::kernels::openmp_solver {

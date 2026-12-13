@@ -3,6 +3,7 @@
 #include <cmath>
 #include <numbers>
 
+#include <common/macros.h>
 #include <common/mesh.h>
 
 #include "random.h"
