@@ -8,7 +8,7 @@ namespace physicore::mechanics::physicell::kernels::openmp_solver {
 class container_solver : private generic_agent_solver<mechanical_agent>
 {
 public:
-	void update_cell_container_for_phenotype(environment& e);
+	void remove_flagged(environment& e);
 };
 
 } // namespace physicore::mechanics::physicell::kernels::openmp_solver
