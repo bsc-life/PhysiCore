@@ -146,6 +146,8 @@ int main()
 	std::cout << "[mechanize] Created " << env->agents->size() << " cells across " << groups.size()
 			  << " dense groups to stress cell-cell and wall interactions." << std::endl;
 
+	env->solver->initialize(*env);
+
 	const real_t output_interval = 0.1;
 	real_t current_time = 0.0;
 	real_t next_output_time = output_interval;

@@ -34,22 +34,24 @@ void rename_attached(index_t old_index, index_t new_index, std::vector<index_t>*
 
 void remove_single(index_t i, const cell_flag_t* PHYSICORE_RESTRICT flag,
 				   std::vector<index_t>* PHYSICORE_RESTRICT springs, mechanical_container_ptr& container,
-				   index_t& counter)
+				   index_t& counter, const removal_callback& callback)
 {
 	if (flag[i] != cell_flag_t::REMOVE)
 		return;
 
-	counter++;
+	if (callback)
+		callback(container->get_agent_at(i));
 
 	remove_attached(i, springs);
 	rename_attached(container->size() - 1, i, springs);
 
 	container->remove_at(i);
+	counter++;
 }
 
 } // namespace
 
-void container_solver::remove_flagged(environment& e)
+void container_solver::remove_flagged(environment& e, const removal_callback& callback)
 {
 	auto& data = retrieve_agent_data(*e.agents);
 
@@ -58,7 +60,7 @@ void container_solver::remove_flagged(environment& e)
 		for (std::size_t i = e.agents->size(); i > 0; i--)
 		{
 			remove_single(i - 1, data.state_data.flags.data(), data.state_data.springs.data(), e.agents,
-						  e.removals_count);
+						  e.removals_count, callback);
 		}
 	}
 }

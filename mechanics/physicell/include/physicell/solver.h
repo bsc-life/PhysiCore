@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 
 #include <common/types.h>
@@ -9,6 +10,9 @@
 namespace physicore::mechanics::physicell {
 
 class environment;
+class mechanical_agent_interface;
+
+using removal_callback = std::function<void(mechanical_agent_interface*)>;
 
 class PHYSICELL_EXPORT solver
 {
@@ -19,9 +23,15 @@ public:
 	solver(solver&&) = delete;
 	solver& operator=(solver&&) = delete;
 
+	// Call before solving or invoking mechanics stages for the environment.
 	virtual void initialize(environment& e) = 0;
 
 	virtual void solve(environment& e, index_t iterations) = 0;
+
+	virtual void compute_velocities(environment& e) = 0;
+	virtual void compute_spring_attachments(environment& e) = 0;
+	virtual void remove_flagged_cells(environment& e, const removal_callback& callback) = 0;
+	virtual void update_positions(environment& e) = 0;
 
 	virtual migration_bias_func_ptr create_migration_bias_functor(environment& e, migration_bias_type type) = 0;
 
