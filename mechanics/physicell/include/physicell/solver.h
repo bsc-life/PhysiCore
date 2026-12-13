@@ -30,7 +30,7 @@ public:
 
 	virtual void compute_velocities(environment& e) = 0;
 	virtual void compute_spring_attachments(environment& e) = 0;
-	virtual void remove_flagged_cells(environment& e, const removal_callback& callback) = 0;
+	virtual index_t remove_flagged_cells(environment& e, const removal_callback& callback) = 0;
 	virtual void update_positions(environment& e) = 0;
 
 	virtual migration_bias_func_ptr create_migration_bias_functor(environment& e, migration_bias_type type) = 0;

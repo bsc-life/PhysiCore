@@ -51,18 +51,20 @@ void remove_single(index_t i, const cell_flag_t* PHYSICORE_RESTRICT flag,
 
 } // namespace
 
-void container_solver::remove_flagged(environment& e, const removal_callback& callback)
+index_t container_solver::remove_flagged(environment& e, const removal_callback& callback)
 {
 	auto& data = retrieve_agent_data(*e.agents);
+	index_t removed_count = 0;
 
-#pragma omp single
+#pragma omp single copyprivate(removed_count)
 	{
 		for (std::size_t i = e.agents->size(); i > 0; i--)
 		{
-			remove_single(i - 1, data.state_data.flags.data(), data.state_data.springs.data(), e.agents,
-						  e.removals_count, callback);
+			remove_single(i - 1, data.state_data.flags.data(), data.state_data.springs.data(), e.agents, removed_count,
+						  callback);
 		}
 	}
+	return removed_count;
 }
 
 } // namespace physicore::mechanics::physicell::kernels::openmp_solver

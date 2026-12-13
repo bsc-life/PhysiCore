@@ -20,7 +20,7 @@ public:
 	void solve(environment& /* e */, index_t /* iterations */) override { solve_called = true; }
 	void compute_velocities(environment& /*e*/) override {}
 	void compute_spring_attachments(environment& /*e*/) override {}
-	void remove_flagged_cells(environment& /*e*/, const removal_callback& /*callback*/) override {}
+	index_t remove_flagged_cells(environment& /*e*/, const removal_callback& /*callback*/) override { return 0; }
 	void update_positions(environment& /*e*/) override {}
 	migration_bias_func_ptr create_migration_bias_functor(environment& /* e */, migration_bias_type /* type */) override
 	{

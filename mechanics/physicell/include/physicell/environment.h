@@ -31,8 +31,9 @@ public:
 	// Stages may be interleaved with application-specific cell interactions.
 	void compute_velocities();
 	void compute_spring_attachments();
-	// The callback observes each live agent before removal; it must not throw or modify the container.
-	void remove_flagged_cells(const removal_callback& callback = {});
+	// Returns the number removed. The callback observes each agent before removal and must not throw or modify the
+	// container.
+	index_t remove_flagged_cells(const removal_callback& callback = {});
 	void update_positions();
 
 	mechanical_container_ptr agents;
@@ -50,9 +51,6 @@ public:
 
 	bool automated_spring_adhesion = true;
 	bool virtual_wall_at_domain_edges = true;
-
-	index_t divisions_count = 0;
-	index_t removals_count = 0;
 };
 
 } // namespace physicore::mechanics::physicell

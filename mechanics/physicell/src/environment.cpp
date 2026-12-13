@@ -21,9 +21,9 @@ void environment::compute_velocities() { solver->compute_velocities(*this); }
 
 void environment::compute_spring_attachments() { solver->compute_spring_attachments(*this); }
 
-void environment::remove_flagged_cells(const removal_callback& callback)
+physicore::index_t environment::remove_flagged_cells(const removal_callback& callback)
 {
-	solver->remove_flagged_cells(*this, callback);
+	return solver->remove_flagged_cells(*this, callback);
 }
 
 void environment::update_positions() { solver->update_positions(*this); }
