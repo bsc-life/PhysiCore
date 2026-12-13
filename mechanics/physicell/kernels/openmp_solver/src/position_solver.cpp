@@ -136,7 +136,7 @@ void update_cell_neighbors_internal(index_t agents_count, const real_t* PHYSICOR
 #pragma omp for
 	for (index_t i = 0; i < agents_count; i++)
 	{
-		if (is_movable[i] == 0)
+		if (is_movable[i] == 0 || !partitioner.is_indexable(position + dims * i))
 			continue;
 
 		partitioner.for_each_in_neighborhood<dims>(position + dims * i, i, [=](index_t j) {

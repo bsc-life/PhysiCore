@@ -28,6 +28,13 @@ public:
 
 	mechanical_agent_interface* create_with_type(index_t agent_type_index);
 
+	// Stages may be interleaved with application-specific cell interactions.
+	void compute_velocities();
+	void compute_spring_attachments();
+	// The callback observes each live agent before removal; it must not throw or modify the container.
+	void remove_flagged_cells(const removal_callback& callback = {});
+	void update_positions();
+
 	mechanical_container_ptr agents;
 	solver_ptr solver;
 	serializer_ptr serializer;

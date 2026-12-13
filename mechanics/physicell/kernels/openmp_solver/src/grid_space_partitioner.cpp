@@ -58,6 +58,15 @@ index_t grid_space_partitioner::get_mesh_index(const real_t* position) const
 	}
 }
 
+bool grid_space_partitioner::is_indexable(const real_t* position) const
+{
+	for (index_t d = 0; d < partitioning_mesh.dims; ++d)
+		if (position[d] < (real_t)partitioning_mesh.bounding_box_mins[d]
+			|| position[d] > (real_t)partitioning_mesh.bounding_box_maxs[d])
+			return false;
+	return true;
+}
+
 void grid_space_partitioner::update_partitioning(const real_t* PHYSICORE_RESTRICT positions, index_t agents_count)
 {
 #pragma omp for
@@ -71,6 +80,8 @@ void grid_space_partitioner::update_partitioning(const real_t* PHYSICORE_RESTRIC
 #pragma omp for
 	for (index_t i = 0; i < agents_count; i++)
 	{
+		if (!is_indexable(positions + i * partitioning_mesh.dims))
+			continue;
 		agents_in_voxels_sizes[get_mesh_index(positions + i * partitioning_mesh.dims)].fetch_add(
 			1, std::memory_order_relaxed);
 	}
@@ -86,6 +97,8 @@ void grid_space_partitioner::update_partitioning(const real_t* PHYSICORE_RESTRIC
 #pragma omp for
 	for (index_t i = 0; i < agents_count; i++)
 	{
+		if (!is_indexable(positions + i * partitioning_mesh.dims))
+			continue;
 		auto mech_idx = get_mesh_index(positions + i * partitioning_mesh.dims);
 
 		auto in_voxel_index = agents_in_voxels_sizes[mech_idx].fetch_sub(1, std::memory_order_relaxed) - 1;

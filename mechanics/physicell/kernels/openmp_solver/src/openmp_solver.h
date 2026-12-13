@@ -9,14 +9,16 @@ namespace physicore::mechanics::physicell::kernels::openmp_solver {
 
 class openmp_solver : public solver
 {
-	bool initialized = false;
-
 	position_solver mechanics_position_solver;
 	container_solver mechanics_container_solver;
 
 public:
 	void initialize(environment& e) override;
 	void solve(environment& e, index_t iterations) override;
+	void compute_velocities(environment& e) override;
+	void compute_spring_attachments(environment& e) override;
+	void remove_flagged_cells(environment& e, const removal_callback& callback) override;
+	void update_positions(environment& e) override;
 	migration_bias_func_ptr create_migration_bias_functor(environment& e, migration_bias_type type) override;
 };
 

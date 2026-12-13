@@ -22,6 +22,7 @@ class grid_space_partitioner
 public:
 	void initialize(index_t voxel_size, const cartesian_mesh& microenv_mesh);
 
+	bool is_indexable(const real_t* position) const;
 	void update_partitioning(const real_t* positions, index_t agents_count);
 
 	template <index_t dims, typename func_t>

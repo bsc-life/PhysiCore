@@ -259,4 +259,40 @@ TEST_P(UpdateBasementMembraneTest, SolverRemovesOutOfDomainAgentsBeforeNextItera
 	EXPECT_EQ(env.agents->get_agent_at(0)->flag(), cell_flag_t::NONE);
 }
 
+TEST(MechanicsStagesTest, RemovalNotifiesBeforeCompactionAndUpdatesAfterDomainExit)
+{
+	environment env({ 1, { -10, -10, -10 }, { 10, 10, 10 }, { 2, 2, 2 } }, 1, 1, 1);
+	env.solver = std::make_unique<kernels::openmp_solver::openmp_solver>();
+	env.solver->initialize(env);
+	auto* removed = env.agents->create();
+	auto* remaining = env.agents->create();
+	removed->flag() = cell_flag_t::REMOVE;
+	removed->radius() = remaining->radius() = 1;
+	removed->is_movable() = remaining->is_movable() = 1;
+	remaining->position()[0] = 9;
+	remaining->velocity()[0] = 2;
+	int calls = 0;
+	const removal_callback callback = [&](mechanical_agent_interface* agent) {
+		EXPECT_EQ(agent, removed);
+		EXPECT_EQ(env.agents->size(), 2);
+		++calls;
+	};
+
+#pragma omp parallel num_threads(2)
+	{
+		env.remove_flagged_cells(callback);
+		env.update_positions();
+	}
+	EXPECT_EQ(calls, 1);
+	ASSERT_EQ(env.agents->size(), 1);
+	EXPECT_EQ(env.agents->get_agent_at(0), remaining);
+	EXPECT_EQ(remaining->flag(), cell_flag_t::REMOVE);
+	EXPECT_TRUE(remaining->neighbors().empty());
+	EXPECT_EQ(env.removals_count, 1);
+
+	env.remove_flagged_cells();
+	EXPECT_EQ(env.agents->size(), 0);
+	EXPECT_EQ(env.removals_count, 2);
+}
+
 INSTANTIATE_TEST_SUITE_P(Dimensions, UpdateBasementMembraneTest, ::testing::Values(index_t(1), index_t(2), index_t(3)));
