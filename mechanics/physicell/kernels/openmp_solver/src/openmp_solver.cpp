@@ -29,9 +29,9 @@ void openmp_solver::compute_spring_attachments(environment& e)
 	mechanics_position_solver.update_spring_attachments(e);
 }
 
-void openmp_solver::remove_flagged_cells(environment& e, const removal_callback& callback)
+index_t openmp_solver::remove_flagged_cells(environment& e, const removal_callback& callback)
 {
-	mechanics_container_solver.remove_flagged(e, callback);
+	return mechanics_container_solver.remove_flagged(e, callback);
 }
 
 void openmp_solver::update_positions(environment& e) { mechanics_position_solver.update_positions(e); }

@@ -254,7 +254,6 @@ TEST_P(UpdateBasementMembraneTest, SolverRemovesOutOfDomainAgentsBeforeNextItera
 	}
 
 	ASSERT_EQ(env.agents->size(), 1);
-	EXPECT_EQ(env.removals_count, 1);
 	EXPECT_DOUBLE_EQ(env.agents->get_agent_at(0)->position()[0], -8);
 	EXPECT_EQ(env.agents->get_agent_at(0)->flag(), cell_flag_t::NONE);
 }
@@ -280,7 +279,7 @@ TEST(MechanicsStagesTest, RemovalNotifiesBeforeCompactionAndUpdatesAfterDomainEx
 
 #pragma omp parallel num_threads(2)
 	{
-		env.remove_flagged_cells(callback);
+		EXPECT_EQ(env.remove_flagged_cells(callback), 1);
 		env.update_positions();
 	}
 	EXPECT_EQ(calls, 1);
@@ -288,11 +287,29 @@ TEST(MechanicsStagesTest, RemovalNotifiesBeforeCompactionAndUpdatesAfterDomainEx
 	EXPECT_EQ(env.agents->get_agent_at(0), remaining);
 	EXPECT_EQ(remaining->flag(), cell_flag_t::REMOVE);
 	EXPECT_TRUE(remaining->neighbors().empty());
-	EXPECT_EQ(env.removals_count, 1);
 
-	env.remove_flagged_cells();
+	EXPECT_EQ(env.remove_flagged_cells(), 1);
 	EXPECT_EQ(env.agents->size(), 0);
-	EXPECT_EQ(env.removals_count, 2);
+	EXPECT_EQ(env.remove_flagged_cells(), 0);
+}
+
+TEST(MechanicsStagesTest, RemovalCountIsReturnedToEveryThread)
+{
+	environment env({ 1, { -10, -10, -10 }, { 10, 10, 10 }, { 2, 2, 2 } }, 1, 1, 1);
+	kernels::openmp_solver::container_solver solver;
+	auto* first = env.agents->create();
+	auto* remaining = env.agents->create();
+	auto* last = env.agents->create();
+	first->flag() = cell_flag_t::REMOVE;
+	last->flag() = cell_flag_t::REMOVE;
+
+#pragma omp parallel num_threads(2)
+	{
+		EXPECT_EQ(solver.remove_flagged(env, {}), 2);
+	}
+	ASSERT_EQ(env.agents->size(), 1);
+	EXPECT_EQ(env.agents->get_agent_at(0), remaining);
+	EXPECT_EQ(solver.remove_flagged(env, {}), 0);
 }
 
 INSTANTIATE_TEST_SUITE_P(Dimensions, UpdateBasementMembraneTest, ::testing::Values(index_t(1), index_t(2), index_t(3)));
