@@ -86,6 +86,11 @@ std::unique_ptr<microenvironment> microenvironment::create_from_config(const std
 
 void microenvironment::run_single_timestep() { solver->solve(*this, 1); }
 
+void microenvironment::release_internalized_substrates(index_t agent_index)
+{
+	solver->release_internalized_substrates(*this, agent_index);
+}
+
 void microenvironment::serialize_state(real_t current_time)
 {
 	if (serializer)

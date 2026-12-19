@@ -1,3 +1,4 @@
+#include <biofvm/microenvironment.h>
 #include <gtest/gtest.h>
 
 #include "solver.h"
@@ -10,8 +11,14 @@ namespace {
 class mock_solver : public solver
 {
 public:
+	index_t released_agent_index = 0;
+
 	void initialize(microenvironment& /*m*/) override {}
 	void solve(microenvironment& /*m*/, index_t /*iterations*/) override {}
+	void release_internalized_substrates(microenvironment& /*m*/, index_t agent_index) override
+	{
+		released_agent_index = agent_index;
+	}
 	real_t get_substrate_density(index_t /*s*/, index_t /*x*/, index_t /*y*/, index_t /*z*/) const override
 	{
 		return 0;
@@ -30,6 +37,19 @@ public:
 	void recompute_positional_data(microenvironment& /*m*/) override {}
 };
 } // namespace
+
+TEST(MicroenvironmentTest, ReleaseInternalizedSubstratesDelegatesToSolver)
+{
+	const cartesian_mesh mesh(1, { 0, 0, 0 }, { 1, 1, 1 }, { 1, 1, 1 });
+	microenvironment environment(mesh, 0, 1.0);
+	auto mock = std::make_unique<mock_solver>();
+	auto* mock_ptr = mock.get();
+	environment.solver = std::move(mock);
+
+	environment.release_internalized_substrates(7);
+
+	EXPECT_EQ(mock_ptr->released_agent_index, 7);
+}
 
 TEST(SolverRegistryTest, CheckPresentSolvers)
 {

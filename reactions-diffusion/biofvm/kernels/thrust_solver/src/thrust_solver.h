@@ -26,6 +26,7 @@ class thrust_solver : public solver
 public:
 	void initialize(microenvironment& m) override;
 	void solve(microenvironment& m, index_t iterations) override;
+	void release_internalized_substrates(microenvironment& m, index_t agent_index) override;
 	real_t get_substrate_density(index_t s, index_t x, index_t y, index_t z) const override;
 	real_t& get_substrate_density(index_t s, index_t x, index_t y, index_t z) override;
 	std::array<real_t, 3> get_substrate_gradient(const microenvironment& m, index_t s, index_t x, index_t y,
