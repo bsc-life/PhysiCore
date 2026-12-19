@@ -33,6 +33,8 @@ public:
 	void run_single_timestep() override;
 	void serialize_state(real_t current_time) override;
 
+	void release_internalized_substrates(index_t agent_index);
+
 	real_t get_substrate_density(index_t s, std::span<const real_t> position) const override;
 
 	std::array<real_t, 3> get_substrate_gradient(index_t s, std::span<const real_t> position) const override;

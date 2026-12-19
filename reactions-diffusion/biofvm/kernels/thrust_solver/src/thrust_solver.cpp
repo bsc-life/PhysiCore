@@ -40,6 +40,11 @@ void thrust_solver::solve(biofvm::microenvironment& m, index_t iterations)
 	recompute_cells = false;
 }
 
+void thrust_solver::release_internalized_substrates(biofvm::microenvironment& m, index_t agent_index)
+{
+	c_solver.release_internalized_substrates(m, d_solver, mgr, agent_index);
+}
+
 real_t thrust_solver::get_substrate_density(index_t s, index_t x, index_t y, index_t z) const
 {
 	auto dens_l = d_solver.get_substrates_layout<3>();

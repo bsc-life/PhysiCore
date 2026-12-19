@@ -25,6 +25,9 @@ public:
 	// Solve the diffusion-decay equations for a given number of iterations
 	virtual void solve(microenvironment& m, index_t iterations) = 0;
 
+	// Release a cell's internalized substrates into the microenvironment
+	virtual void release_internalized_substrates(microenvironment& m, index_t agent_index) = 0;
+
 	// Get the substrate density at a given voxel
 	virtual real_t get_substrate_density(index_t s, index_t x, index_t y, index_t z) const = 0;
 	virtual real_t& get_substrate_density(index_t s, index_t x, index_t y, index_t z) = 0;
