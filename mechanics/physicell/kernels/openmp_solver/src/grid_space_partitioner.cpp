@@ -1,5 +1,7 @@
 #include "grid_space_partitioner.h"
 
+#include <stdexcept>
+
 #include <common/macros.h>
 #include <noarr/structures/extra/shortcuts.hpp>
 
@@ -36,6 +38,28 @@ index_t grid_space_partitioner::get_mesh_index<3>(std::array<index_t, 3> point) 
 				  ^ noarr::vectors<'x', 'y', 'z'>(partitioning_mesh.grid_shape[0], partitioning_mesh.grid_shape[1],
 												  partitioning_mesh.grid_shape[2]);
 	return mesh_l | noarr::offset<'x', 'y', 'z'>(point[0], point[1], point[2]);
+}
+
+std::vector<index_t> grid_space_partitioner::get_agents_in_voxel(std::array<index_t, 3> voxel_position) const
+{
+	if (!agents_in_voxels)
+		throw std::logic_error("grid space partitioner has not been initialized");
+
+	for (index_t d = 0; d < partitioning_mesh.dims; ++d)
+	{
+		assert(voxel_position[d] >= 0);
+		assert(voxel_position[d] < partitioning_mesh.grid_shape[d]);
+	}
+
+	index_t voxel_index {};
+	if (partitioning_mesh.dims == 1)
+		voxel_index = get_mesh_index<1>(voxel_position);
+	else if (partitioning_mesh.dims == 2)
+		voxel_index = get_mesh_index<2>(voxel_position);
+	else
+		voxel_index = get_mesh_index<3>(voxel_position);
+
+	return agents_in_voxels[voxel_index];
 }
 
 index_t grid_space_partitioner::get_mesh_index(const real_t* position) const

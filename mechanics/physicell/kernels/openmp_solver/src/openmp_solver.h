@@ -15,6 +15,7 @@ class openmp_solver : public solver
 public:
 	void initialize(environment& e) override;
 	void solve(environment& e, index_t iterations) override;
+	std::vector<index_t> get_agents_in_voxel(std::array<index_t, 3> voxel_position) const override;
 	void compute_velocities(environment& e) override;
 	void compute_spring_attachments(environment& e) override;
 	index_t remove_flagged_cells(environment& e, const removal_callback& callback) override;

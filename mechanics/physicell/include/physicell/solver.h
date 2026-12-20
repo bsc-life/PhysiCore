@@ -1,7 +1,9 @@
 #pragma once
 
+#include <array>
 #include <functional>
 #include <memory>
+#include <vector>
 
 #include <common/types.h>
 #include <physicell/migration_bias_functor.h>
@@ -27,6 +29,9 @@ public:
 	virtual void initialize(environment& e) = 0;
 
 	virtual void solve(environment& e, index_t iterations) = 0;
+
+	// Returns the indices of agents in the voxel after the partitioning data has been refreshed.
+	virtual std::vector<index_t> get_agents_in_voxel(std::array<index_t, 3> voxel_position) const = 0;
 
 	virtual void compute_velocities(environment& e) = 0;
 	virtual void compute_spring_attachments(environment& e) = 0;
