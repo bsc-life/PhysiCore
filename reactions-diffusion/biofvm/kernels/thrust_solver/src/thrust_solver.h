@@ -13,7 +13,6 @@ namespace physicore::reactions_diffusion::biofvm::kernels::PHYSICORE_THRUST_SOLV
 
 class thrust_solver : public solver
 {
-	bool initialized = false;
 	bool recompute_cells = true;
 
 	bulk_solver b_solver;

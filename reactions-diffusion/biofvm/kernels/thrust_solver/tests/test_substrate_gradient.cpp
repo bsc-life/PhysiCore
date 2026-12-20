@@ -35,6 +35,23 @@ std::unique_ptr<microenvironment> gradient_test_microenv()
 }
 } // namespace
 
+TEST(PREPEND_TEST_NAME(SolverInitializationTest), PreservesDensitiesAcrossTimesteps)
+{
+	microenvironment_builder builder;
+	builder.add_density("O2", "mmHg", 0.0, 0.0, 5.0);
+	builder.resize(3, { 0, 0, 0 }, { 30, 30, 30 }, { 10, 10, 10 });
+	builder.select_solver(PHYSICORE_THRUST_SOLVER_REGISTRY_NAME);
+	auto env = builder.build();
+
+	env->solver->initialize(*env);
+	env->solver->get_substrate_density(0, 1, 1, 1) = 7.0;
+	env->solver->transfer_to_device(*env);
+	env->run_single_timestep();
+	env->run_single_timestep();
+	env->solver->transfer_to_host(*env);
+	EXPECT_DOUBLE_EQ(env->solver->get_substrate_density(0, 1, 1, 1), 7.0);
+}
+
 TEST(PREPEND_TEST_NAME(SubstrateGradientTest), CentralDifferenceAtInteriorVoxel)
 {
 	auto env = gradient_test_microenv();

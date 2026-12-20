@@ -69,8 +69,7 @@ protected:
 
 		auto m = builder.build();
 
-		// Run solver to initialize substrate densities
-		m->solver->solve(*m, 1);
+		m->solver->initialize(*m);
 
 		return m;
 	}
@@ -406,6 +405,7 @@ TEST_F(VtkSerializerTest, BoundaryConditionsEffect)
 
 	auto m = builder.build();
 
+	m->solver->initialize(*m);
 	m->solver->solve(*m, 1);
 
 	vtk_serializer serializer(test_output_dir.string(), *m);
