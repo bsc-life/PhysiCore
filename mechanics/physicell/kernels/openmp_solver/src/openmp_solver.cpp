@@ -5,6 +5,11 @@ namespace physicore::mechanics::physicell::kernels::openmp_solver {
 
 void openmp_solver::initialize(environment& e) { mechanics_position_solver.initialize(e); }
 
+std::vector<index_t> openmp_solver::get_agents_in_voxel(std::array<index_t, 3> voxel_position) const
+{
+	return mechanics_position_solver.get_agents_in_voxel(voxel_position);
+}
+
 void openmp_solver::solve(environment& e, index_t iterations)
 {
 	for (index_t i = 0; i < iterations; ++i)

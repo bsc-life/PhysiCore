@@ -15,6 +15,8 @@ class position_solver : private generic_agent_solver<mechanical_agent>
 public:
 	void initialize(environment& e);
 
+	std::vector<index_t> get_agents_in_voxel(std::array<index_t, 3> voxel_position) const;
+
 	migration_bias_func_ptr create_migration_bias_functor(environment& e, migration_bias_type type);
 
 	void update_cell_forces(environment& e);

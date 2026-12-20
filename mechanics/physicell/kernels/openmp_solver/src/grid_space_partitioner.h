@@ -22,6 +22,8 @@ class grid_space_partitioner
 public:
 	void initialize(index_t voxel_size, const cartesian_mesh& microenv_mesh);
 
+	std::vector<index_t> get_agents_in_voxel(std::array<index_t, 3> voxel_position) const;
+
 	bool is_indexable(const real_t* position) const;
 	void update_partitioning(const real_t* positions, index_t agents_count);
 

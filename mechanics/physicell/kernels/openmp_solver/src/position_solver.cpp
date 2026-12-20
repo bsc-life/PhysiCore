@@ -454,6 +454,11 @@ void update_positions_internal(index_t agents_count, real_t time_step, real_t* P
 
 void position_solver::initialize(environment& e) { partitioner.initialize(mesh_voxel_size, e.mesh); }
 
+std::vector<index_t> position_solver::get_agents_in_voxel(std::array<index_t, 3> voxel_position) const
+{
+	return partitioner.get_agents_in_voxel(voxel_position);
+}
+
 migration_bias_func_ptr position_solver::create_migration_bias_functor(environment& e, migration_bias_type type)
 {
 	if (type == migration_bias_type::NONE)

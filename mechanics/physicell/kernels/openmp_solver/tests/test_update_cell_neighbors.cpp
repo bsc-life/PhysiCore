@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include "openmp_solver.h"
 #include "physicell/environment.h"
 #include "position_solver.h"
 
@@ -93,6 +94,25 @@ TEST(UpdateCellNeighborsTest, SingleAgentHasNoNeighbors)
 
 	ASSERT_EQ(retrieve_environment_agent_data(env).agents_count, 1);
 	EXPECT_TRUE(retrieve_environment_agent_data(env).state_data.neighbors[0].empty());
+}
+
+TEST(UpdateCellNeighborsTest, SolverReturnsAgentsInRequestedMechanicalVoxel)
+{
+	environment env(cartesian_mesh(2, { 0, 0, 0 }, { 60, 60, 0 }, { 2, 2, 1 }), 1, 1, 0.1);
+	add_agent(env, { 5, 5 });
+	add_agent(env, { 20, 10 });
+	add_agent(env, { 35, 5 });
+
+	kernels::openmp_solver::openmp_solver solver;
+	solver.initialize(env);
+	solver.compute_velocities(env);
+
+	auto first_voxel_agents = solver.get_agents_in_voxel({ 0, 0, 0 });
+	auto second_voxel_agents = solver.get_agents_in_voxel({ 1, 0, 0 });
+	std::ranges::sort(first_voxel_agents);
+	std::ranges::sort(second_voxel_agents);
+	EXPECT_EQ(first_voxel_agents, (std::vector<index_t> { 0, 1 }));
+	EXPECT_EQ(second_voxel_agents, (std::vector<index_t> { 2 }));
 }
 
 TEST(UpdateCellNeighborsTest, DistanceEqualThresholdCountsAsNeighbor)
