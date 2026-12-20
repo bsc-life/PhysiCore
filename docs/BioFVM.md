@@ -96,7 +96,12 @@ auto m = microenvironment::create_from_config("settings.xml");
 
 ##### Run Simulation
 
+Initialize the solver explicitly before solving or entering parallel simulation work. This precondition is not checked.
+
 ```cpp
+// Initialize the solver once before running timesteps
+m->solver->initialize(*m);
+
 // Execute a single timestep
 m->run_single_timestep();
 
@@ -241,7 +246,7 @@ public:
     // Initialize substrate densities
     virtual void initialize(microenvironment& m) = 0;
 
-    // Solve diffusion-decay for N iterations
+    // Solve diffusion-decay for N iterations (initialize first)
     virtual void solve(microenvironment& m, index_t iterations) = 0;
 
     // Access substrate density
@@ -331,6 +336,8 @@ GPU/CPU solver using NVIDIA Thrust library with TBB backend.
 **Usage:**
 ```cpp
 auto solver = solver_registry::instance().get("thrust");
+
+solver->initialize(*m);
 
 // For GPU execution, transfer data before solving
 solver->transfer_to_device(*m);

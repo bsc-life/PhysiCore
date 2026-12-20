@@ -22,7 +22,7 @@ public:
 	// Set initial values (such as substrate densities) in the microenvironment
 	virtual void initialize(microenvironment& m) = 0;
 
-	// Solve the diffusion-decay equations for a given number of iterations
+	// Solve the diffusion-decay equations; initialize(m) must be called first, outside parallel regions.
 	virtual void solve(microenvironment& m, index_t iterations) = 0;
 
 	// Release a cell's internalized substrates into the microenvironment

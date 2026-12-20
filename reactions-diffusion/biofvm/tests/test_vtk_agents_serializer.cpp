@@ -417,7 +417,7 @@ TEST_F(VtkAgentsSerializerTest, IntegrationWithMicroenvironment)
 	}
 
 	// Initialize densities
-	m->solver->solve(*m, 1);
+	m->solver->initialize(*m);
 
 	// Serialize through microenvironment's serialize_state method
 	EXPECT_NO_THROW(m->serialize_state(0.0));
