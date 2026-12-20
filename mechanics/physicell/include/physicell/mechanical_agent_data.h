@@ -1,5 +1,7 @@
 #pragma once
 
+#include <utility>
+
 #include <common/base_agent_data.h>
 #include <common/types.h>
 #include <physicell/migration_bias_functor.h>
@@ -63,8 +65,8 @@ struct motility_properties
 struct state_properties
 {
 	// Spatial relationships
-	std::vector<std::vector<index_t>> neighbors; // neighbor indices for mechanics
-	std::vector<std::vector<index_t>> springs;	 // spring attachments
+	std::vector<std::vector<index_t>> neighbors;				// neighbor indices for mechanics
+	std::vector<std::vector<std::pair<index_t, bool>>> springs; // spring attachments (index, attacking)
 
 	std::vector<real_t> simple_pressure; // scalar mechanics pressure proxy
 

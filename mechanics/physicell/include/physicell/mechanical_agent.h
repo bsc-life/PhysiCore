@@ -61,7 +61,7 @@ public:
 	migration_bias_func_ptr& migration_bias_functor() override;
 
 	std::span<index_t> neighbors() override;
-	std::span<index_t> springs() override;
+	std::span<std::pair<index_t, bool>> springs() override;
 
 	real_t& simple_pressure() override;
 	index_t& agent_type_index() override;

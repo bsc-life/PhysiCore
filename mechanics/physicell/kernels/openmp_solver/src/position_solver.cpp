@@ -298,7 +298,7 @@ void spring_contract_function(index_t agents_count, index_t cell_defs_count, rea
 							  const real_t* PHYSICORE_RESTRICT cell_adhesion_affinity,
 							  const real_t* PHYSICORE_RESTRICT position,
 							  const std::uint8_t* PHYSICORE_RESTRICT is_movable,
-							  std::vector<index_t>* PHYSICORE_RESTRICT springs)
+							  std::vector<std::pair<index_t, bool>>* PHYSICORE_RESTRICT springs)
 {
 #pragma omp for
 	for (index_t this_cell_index = 0; this_cell_index < agents_count; this_cell_index++)
@@ -308,7 +308,7 @@ void spring_contract_function(index_t agents_count, index_t cell_defs_count, rea
 
 		for (std::size_t j = 0; j < springs[this_cell_index].size(); j++)
 		{
-			const index_t other_cell_index = springs[this_cell_index][j];
+			const index_t other_cell_index = springs[this_cell_index][j].first;
 
 			const index_t this_cell_def_index = cell_definition_index[this_cell_index];
 			const index_t other_cell_def_index = cell_definition_index[other_cell_index];
@@ -329,6 +329,7 @@ void spring_contract_function(index_t agents_count, index_t cell_defs_count, rea
 }
 
 constexpr index_t erased_spring = -1;
+constexpr std::pair<index_t, bool> erased_spring_entry { erased_spring, false };
 
 void update_spring_attachments_internal(index_t agents_count, real_t time_step, index_t cell_defs_count,
 										const real_t* PHYSICORE_RESTRICT detachment_rate,
@@ -337,7 +338,7 @@ void update_spring_attachments_internal(index_t agents_count, real_t time_step, 
 										const index_t* PHYSICORE_RESTRICT maximum_number_of_attachments,
 										const index_t* PHYSICORE_RESTRICT cell_definition_index,
 										const std::vector<index_t>* PHYSICORE_RESTRICT neighbors,
-										std::vector<index_t>* PHYSICORE_RESTRICT springs)
+										std::vector<std::pair<index_t, bool>>* PHYSICORE_RESTRICT springs)
 {
 // mark springs for detachment
 #pragma omp for
@@ -345,17 +346,24 @@ void update_spring_attachments_internal(index_t agents_count, real_t time_step, 
 	{
 		for (index_t j = 0; j < (index_t)springs[this_cell_index].size(); j++)
 		{
+			if (springs[this_cell_index][j].second)
+				continue;
+
 			if (physicore::random::uniform() <= detachment_rate[this_cell_index] * time_step)
 			{
 #pragma omp critical
 				{
-					const index_t other_cell_index = springs[this_cell_index][j];
+					const index_t other_cell_index = springs[this_cell_index][j].first;
 
 					if (other_cell_index != erased_spring)
 					{
-						springs[this_cell_index][j] = erased_spring;
-
-						*std::ranges::find(springs[other_cell_index], this_cell_index) = erased_spring;
+						auto reciprocal = std::ranges::find(springs[other_cell_index], this_cell_index,
+															&std::pair<index_t, bool>::first);
+						if (!reciprocal->second)
+						{
+							springs[this_cell_index][j] = erased_spring_entry;
+							*reciprocal = erased_spring_entry;
+						}
 					}
 				}
 			}
@@ -366,7 +374,7 @@ void update_spring_attachments_internal(index_t agents_count, real_t time_step, 
 #pragma omp for
 	for (index_t this_cell_index = 0; this_cell_index < agents_count; this_cell_index++)
 	{
-		auto removed = std::ranges::remove(springs[this_cell_index], erased_spring);
+		auto removed = std::ranges::remove(springs[this_cell_index], erased_spring, &std::pair<index_t, bool>::first);
 
 		springs[this_cell_index].erase(removed.begin(), removed.end());
 	}
@@ -400,8 +408,8 @@ void update_spring_attachments_internal(index_t agents_count, real_t time_step, 
 					if ((index_t)springs[this_cell_index].size() < maximum_number_of_attachments[this_cell_index]
 						&& (index_t)springs[other_cell_index].size() < maximum_number_of_attachments[other_cell_index])
 					{
-						springs[this_cell_index].push_back(other_cell_index);
-						springs[other_cell_index].push_back(this_cell_index);
+						springs[this_cell_index].emplace_back(other_cell_index, false);
+						springs[other_cell_index].emplace_back(this_cell_index, false);
 					}
 				}
 			}

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <utility>
+
 #include <common/base_agent_interface.h>
 #include <common/types.h>
 #include <physicell/migration_bias_functor.h>
@@ -46,7 +48,7 @@ public:
 	virtual migration_bias_func_ptr& migration_bias_functor() = 0;
 
 	virtual std::span<index_t> neighbors() = 0;
-	virtual std::span<index_t> springs() = 0;
+	virtual std::span<std::pair<index_t, bool>> springs() = 0;
 
 	virtual real_t& simple_pressure() = 0;
 	virtual index_t& agent_type_index() = 0;
