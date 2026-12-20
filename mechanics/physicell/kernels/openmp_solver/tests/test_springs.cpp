@@ -37,9 +37,9 @@ TEST(UpdateSpringAttachmentsTest, Simple2D)
 	auto* a3 = create_agent(100, 0);
 
 	auto& data = agent_retriever().retrieve_agent_data(*env.agents);
-	data.state_data.springs[0] = { 1, 2 };
-	data.state_data.springs[1] = { 0, 2 };
-	data.state_data.springs[2] = { 0, 1 };
+	data.state_data.springs[0] = { { 1, false }, { 2, false } };
+	data.state_data.springs[1] = { { 0, false }, { 2, false } };
+	data.state_data.springs[2] = { { 0, false }, { 1, false } };
 
 	kernels::openmp_solver::position_solver solver;
 	solver.update_spring_attachments(env);
@@ -90,9 +90,9 @@ TEST(UpdateSpringAttachmentsTest, Complex2D)
 	auto* a3 = create_agent(100, 0, 1);
 
 	auto& data = agent_retriever().retrieve_agent_data(*env.agents);
-	data.state_data.springs[0] = { 1, 2 };
-	data.state_data.springs[1] = { 0, 2 };
-	data.state_data.springs[2] = { 0, 1 };
+	data.state_data.springs[0] = { { 1, false }, { 2, false } };
+	data.state_data.springs[1] = { { 0, false }, { 2, false } };
+	data.state_data.springs[2] = { { 0, false }, { 1, false } };
 
 	kernels::openmp_solver::position_solver solver;
 	solver.update_spring_attachments(env);
@@ -131,10 +131,10 @@ TEST(UpdateSpringAttachmentsTest, Simple3D)
 	auto* a4 = create_agent(0, 0, 100);
 
 	auto& data = agent_retriever().retrieve_agent_data(*env.agents);
-	data.state_data.springs[0] = { 1, 2, 3 };
-	data.state_data.springs[1] = { 0, 2, 3 };
-	data.state_data.springs[2] = { 0, 1, 3 };
-	data.state_data.springs[3] = { 0, 1, 2 };
+	data.state_data.springs[0] = { { 1, false }, { 2, false }, { 3, false } };
+	data.state_data.springs[1] = { { 0, false }, { 2, false }, { 3, false } };
+	data.state_data.springs[2] = { { 0, false }, { 1, false }, { 3, false } };
+	data.state_data.springs[3] = { { 0, false }, { 1, false }, { 2, false } };
 
 	kernels::openmp_solver::position_solver solver;
 	solver.update_spring_attachments(env);
@@ -197,8 +197,8 @@ TEST_P(UpdateSpringAttachmentsComplexTest, NoMove)
 	auto* a2 = create_agent(100);
 
 	auto& data = agent_retriever().retrieve_agent_data(*env.agents);
-	data.state_data.springs[0] = { 1 };
-	data.state_data.springs[1] = { 0 };
+	data.state_data.springs[0] = { { 1, false } };
+	data.state_data.springs[1] = { { 0, false } };
 
 	env.automated_spring_adhesion = false;
 
@@ -260,8 +260,8 @@ TEST_P(UpdateSpringAttachmentsComplexTest, AttachAndDetach)
 	// Just one cell has attachment rate set, but both cells should attach
 	ASSERT_EQ(data.state_data.springs[0].size(), 1);
 	ASSERT_EQ(data.state_data.springs[1].size(), 1);
-	EXPECT_EQ(data.state_data.springs[0][0], 1);
-	EXPECT_EQ(data.state_data.springs[1][0], 0);
+	EXPECT_EQ(data.state_data.springs[0][0].first, 1);
+	EXPECT_EQ(data.state_data.springs[1][0].first, 0);
 
 	for (index_t d = 0; d < dims; ++d)
 	{
@@ -283,6 +283,43 @@ TEST_P(UpdateSpringAttachmentsComplexTest, AttachAndDetach)
 		EXPECT_DOUBLE_EQ(a1->position()[d], 0.2);
 		EXPECT_DOUBLE_EQ(a2->position()[d], 99.8);
 	}
+}
+
+TEST_P(UpdateSpringAttachmentsComplexTest, AttackerSpringCannotDetach)
+{
+	const index_t dims = GetParam();
+	environment env({ dims, { -500, -500, -500 }, { 500, 500, 500 }, { 20, 20, 20 } }, 1, 1, 0.1);
+
+	auto create_agent = [&](real_t x) {
+		auto* agent = env.agents->create();
+		agent->radius() = 9;
+		agent->is_movable() = 1;
+		agent->attachment_elastic_constant() = 0.01;
+		agent->attachment_rate() = 0;
+		agent->detachment_rate() = 1000;
+		agent->cell_adhesion_affinities()[0] = 2;
+		for (index_t d = 0; d < dims; ++d)
+			agent->position()[d] = x;
+		return agent;
+	};
+
+	create_agent(0);
+	create_agent(100);
+
+	auto& data = agent_retriever().retrieve_agent_data(*env.agents);
+	data.state_data.springs[0] = { { 1, true } };
+	data.state_data.springs[1] = { { 0, false } };
+	env.automated_spring_adhesion = false;
+
+	kernels::openmp_solver::position_solver solver;
+	solver.update_spring_attachments(env);
+
+	ASSERT_EQ(data.state_data.springs[0].size(), 1);
+	ASSERT_EQ(data.state_data.springs[1].size(), 1);
+	EXPECT_EQ(data.state_data.springs[0][0].first, 1);
+	EXPECT_TRUE(data.state_data.springs[0][0].second);
+	EXPECT_EQ(data.state_data.springs[1][0].first, 0);
+	EXPECT_FALSE(data.state_data.springs[1][0].second);
 }
 
 TEST_P(UpdateSpringAttachmentsComplexTest, MaxAttachmentsLimit)

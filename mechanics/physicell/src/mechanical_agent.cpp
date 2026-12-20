@@ -111,7 +111,7 @@ migration_bias_func_ptr& mechanical_agent::migration_bias_functor()
 
 std::span<index_t> mechanical_agent::neighbors() { return { data.state_data.neighbors[this->index] }; }
 
-std::span<index_t> mechanical_agent::springs() { return { data.state_data.springs[this->index] }; }
+std::span<std::pair<index_t, bool>> mechanical_agent::springs() { return { data.state_data.springs[this->index] }; }
 
 real_t& mechanical_agent::simple_pressure() { return data.state_data.simple_pressure[this->index]; }
 

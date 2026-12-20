@@ -179,7 +179,7 @@ TEST_F(MechanicalAgentTest, NeighborsSpringsAndAttachedCells)
 	EXPECT_EQ(agent.springs().size(), 0U);
 
 	data.state_data.neighbors[0] = { 10, 20, 30 };
-	data.state_data.springs[0] = { 1, 2 };
+	data.state_data.springs[0] = { { 1, false }, { 2, true } };
 
 	auto neighbors = agent.neighbors();
 	auto springs = agent.springs();
@@ -193,11 +193,14 @@ TEST_F(MechanicalAgentTest, NeighborsSpringsAndAttachedCells)
 	EXPECT_EQ(data.state_data.neighbors[0][1], static_cast<index_t>(42));
 
 	ASSERT_EQ(springs.size(), 2U);
-	EXPECT_EQ(springs[0], static_cast<index_t>(1));
-	EXPECT_EQ(springs[1], static_cast<index_t>(2));
+	EXPECT_EQ(springs[0].first, static_cast<index_t>(1));
+	EXPECT_FALSE(springs[0].second);
+	EXPECT_EQ(springs[1].first, static_cast<index_t>(2));
+	EXPECT_TRUE(springs[1].second);
 
-	springs[0] = 123;
-	EXPECT_EQ(data.state_data.springs[0][0], static_cast<index_t>(123));
+	springs[0] = { 123, true };
+	EXPECT_EQ(data.state_data.springs[0][0].first, static_cast<index_t>(123));
+	EXPECT_TRUE(data.state_data.springs[0][0].second);
 }
 
 TEST_F(MechanicalAgentTest, StateScalars)
