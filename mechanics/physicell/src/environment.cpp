@@ -32,6 +32,10 @@ void environment::add_neighbor(index_t first, index_t second) { solver->add_neig
 
 void environment::remove_neighbor(index_t first, index_t second) { solver->remove_neighbor(*this, first, second); }
 
+void environment::remove_agent_from_springs(index_t agent) { solver->remove_agent_from_springs(*this, agent); }
+
+void environment::remove_agent_from_neighbors(index_t agent) { solver->remove_agent_from_neighbors(*this, agent); }
+
 physicore::index_t environment::remove_flagged_cells(const removal_callback& callback)
 {
 	return solver->remove_flagged_cells(*this, callback);

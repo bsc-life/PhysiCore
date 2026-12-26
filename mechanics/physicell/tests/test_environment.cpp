@@ -25,6 +25,8 @@ public:
 	void remove_spring(environment& /*e*/, index_t /*first*/, index_t /*second*/) override {}
 	void add_neighbor(environment& /*e*/, index_t /*first*/, index_t /*second*/) override {}
 	void remove_neighbor(environment& /*e*/, index_t /*first*/, index_t /*second*/) override {}
+	void remove_agent_from_springs(environment& /*e*/, index_t /*agent*/) override {}
+	void remove_agent_from_neighbors(environment& /*e*/, index_t /*agent*/) override {}
 	index_t remove_flagged_cells(environment& /*e*/, const removal_callback& /*callback*/) override { return 0; }
 	void update_positions(environment& /*e*/) override {}
 	migration_bias_func_ptr create_migration_bias_functor(environment& /* e */, migration_bias_type /* type */) override
