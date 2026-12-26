@@ -44,6 +44,10 @@ public:
 	void remove_spring(index_t first, index_t second);
 	void add_neighbor(index_t first, index_t second);
 	void remove_neighbor(index_t first, index_t second);
+	// Remove all relations involving a current agent index; requires external synchronization.
+	// The OpenMP solver asserts that the index is valid.
+	void remove_agent_from_springs(index_t agent);
+	void remove_agent_from_neighbors(index_t agent);
 
 	mechanical_container_ptr agents;
 	solver_ptr solver;

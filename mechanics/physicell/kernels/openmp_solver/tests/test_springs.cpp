@@ -68,6 +68,64 @@ TEST(PairRelationsTest, AttackingFlagIsAppliedToNewSpringEntries)
 	EXPECT_EQ(springs[1], (std::vector<std::pair<index_t, bool>> { { 0, false } }));
 }
 
+TEST(PairRelationsTest, RemoveAgentFromSpringsPreservesOtherAttachments)
+{
+	environment env({ 2, { -500, -500, -500 }, { 500, 500, 500 }, { 20, 20, 20 } }, 1, 1, 0.1);
+	env.solver = std::make_unique<kernels::openmp_solver::openmp_solver>();
+	for (int i = 0; i < 4; ++i)
+		env.agents->create();
+	env.add_spring(0, 1, true);
+	env.add_spring(0, 2);
+	env.add_spring(1, 3, true);
+
+	env.remove_agent_from_springs(0);
+	env.remove_agent_from_springs(0);
+
+	auto& springs = agent_retriever().retrieve_agent_data(*env.agents).state_data.springs;
+	EXPECT_TRUE(springs[0].empty());
+	EXPECT_EQ(springs[1], (std::vector<std::pair<index_t, bool>> { { 3, true } }));
+	EXPECT_TRUE(springs[2].empty());
+	EXPECT_EQ(springs[3], (std::vector<std::pair<index_t, bool>> { { 1, true } }));
+}
+
+TEST(PairRelationsTest, RemoveAgentFromNeighborsHandlesAsymmetricLists)
+{
+	environment env({ 2, { -500, -500, -500 }, { 500, 500, 500 }, { 20, 20, 20 } }, 1, 1, 0.1);
+	env.solver = std::make_unique<kernels::openmp_solver::openmp_solver>();
+	for (int i = 0; i < 4; ++i)
+		env.agents->create();
+	auto& neighbors = agent_retriever().retrieve_agent_data(*env.agents).state_data.neighbors;
+	neighbors[0] = { 1 };
+	neighbors[1] = { 0, 2, 0 };
+	neighbors[2] = { 0, 3 };
+	neighbors[3] = { 2 };
+
+	env.remove_agent_from_neighbors(0);
+	env.remove_agent_from_neighbors(0);
+
+	EXPECT_TRUE(neighbors[0].empty());
+	EXPECT_EQ(neighbors[1], (std::vector<index_t> { 2 }));
+	EXPECT_EQ(neighbors[2], (std::vector<index_t> { 3 }));
+	EXPECT_EQ(neighbors[3], (std::vector<index_t> { 2 }));
+}
+
+TEST(PairRelationsTest, RemovingFlaggedAgentRetainsMovedAgentSprings)
+{
+	environment env({ 2, { -500, -500, -500 }, { 500, 500, 500 }, { 20, 20, 20 } }, 1, 1, 0.1);
+	env.solver = std::make_unique<kernels::openmp_solver::openmp_solver>();
+	for (int i = 0; i < 3; ++i)
+		env.agents->create();
+	env.add_spring(0, 2);
+	env.add_spring(1, 2, true);
+	env.agents->get_agent_at(0)->flag() = cell_flag_t::REMOVE;
+
+	EXPECT_EQ(env.remove_flagged_cells(), 1);
+	auto& springs = agent_retriever().retrieve_agent_data(*env.agents).state_data.springs;
+	ASSERT_EQ(springs.size(), 2);
+	EXPECT_EQ(springs[0], (std::vector<std::pair<index_t, bool>> { { 1, true } }));
+	EXPECT_EQ(springs[1], (std::vector<std::pair<index_t, bool>> { { 0, true } }));
+}
+
 #ifndef NDEBUG
 TEST(PairRelationsTest, AssertsOnInvalidPairs)
 {
@@ -78,6 +136,8 @@ TEST(PairRelationsTest, AssertsOnInvalidPairs)
 	EXPECT_DEATH(env.remove_spring(1, 0), "Agent index out of range");
 	EXPECT_DEATH(env.add_neighbor(0, 1), "Agent index out of range");
 	EXPECT_DEATH(env.remove_neighbor(1, 0), "Agent index out of range");
+	EXPECT_DEATH(env.remove_agent_from_springs(1), "Agent index out of range");
+	EXPECT_DEATH(env.remove_agent_from_neighbors(1), "Agent index out of range");
 	EXPECT_DEATH(env.add_spring(0, 0), "Agent pair must contain distinct indices");
 	EXPECT_DEATH(env.remove_spring(0, 0), "Agent pair must contain distinct indices");
 	EXPECT_DEATH(env.add_neighbor(0, 0), "Agent pair must contain distinct indices");

@@ -1,5 +1,8 @@
 #include "container_solver.h"
 
+#include <algorithm>
+#include <cassert>
+
 #include <common/macros.h>
 
 #include "physicell/mechanical_agent_interface.h"
@@ -18,6 +21,7 @@ void remove_attached(index_t to_remove, std::vector<std::pair<index_t, bool>>* P
 		*it = attached[spring.first].back();
 		attached[spring.first].pop_back();
 	}
+	attached[to_remove].clear();
 }
 
 void rename_attached(index_t old_index, index_t new_index,
@@ -51,6 +55,22 @@ void remove_single(index_t i, const cell_flag_t* PHYSICORE_RESTRICT flag,
 }
 
 } // namespace
+
+void container_solver::remove_agent_from_springs(environment& e, index_t agent)
+{
+	assert(agent < e.agents->size() && "Agent index out of range");
+	auto& springs = retrieve_agent_data(*e.agents).state_data.springs;
+	remove_attached(agent, springs.data());
+}
+
+void container_solver::remove_agent_from_neighbors(environment& e, index_t agent)
+{
+	assert(agent < e.agents->size() && "Agent index out of range");
+	auto& neighbors = retrieve_agent_data(*e.agents).state_data.neighbors;
+	for (auto& entries : neighbors)
+		std::erase(entries, agent);
+	neighbors[agent].clear();
+}
 
 index_t container_solver::remove_flagged(environment& e, const removal_callback& callback)
 {

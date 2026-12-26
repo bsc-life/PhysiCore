@@ -97,6 +97,16 @@ void openmp_solver::remove_neighbor(environment& e, index_t first, index_t secon
 	std::erase(neighbors[second], first);
 }
 
+void openmp_solver::remove_agent_from_springs(environment& e, index_t agent)
+{
+	mechanics_container_solver.remove_agent_from_springs(e, agent);
+}
+
+void openmp_solver::remove_agent_from_neighbors(environment& e, index_t agent)
+{
+	mechanics_container_solver.remove_agent_from_neighbors(e, agent);
+}
+
 index_t openmp_solver::remove_flagged_cells(environment& e, const removal_callback& callback)
 {
 	return mechanics_container_solver.remove_flagged(e, callback);

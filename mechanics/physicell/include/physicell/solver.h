@@ -42,6 +42,8 @@ public:
 	virtual void remove_spring(environment& e, index_t first, index_t second) = 0;
 	virtual void add_neighbor(environment& e, index_t first, index_t second) = 0;
 	virtual void remove_neighbor(environment& e, index_t first, index_t second) = 0;
+	virtual void remove_agent_from_springs(environment& e, index_t agent) = 0;
+	virtual void remove_agent_from_neighbors(environment& e, index_t agent) = 0;
 
 	virtual migration_bias_func_ptr create_migration_bias_functor(environment& e, migration_bias_type type) = 0;
 
