@@ -21,6 +21,17 @@ void environment::compute_velocities() { solver->compute_velocities(*this); }
 
 void environment::compute_spring_attachments() { solver->compute_spring_attachments(*this); }
 
+void environment::add_spring(index_t first, index_t second, bool attacking)
+{
+	solver->add_spring(*this, first, second, attacking);
+}
+
+void environment::remove_spring(index_t first, index_t second) { solver->remove_spring(*this, first, second); }
+
+void environment::add_neighbor(index_t first, index_t second) { solver->add_neighbor(*this, first, second); }
+
+void environment::remove_neighbor(index_t first, index_t second) { solver->remove_neighbor(*this, first, second); }
+
 physicore::index_t environment::remove_flagged_cells(const removal_callback& callback)
 {
 	return solver->remove_flagged_cells(*this, callback);

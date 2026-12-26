@@ -38,6 +38,11 @@ public:
 	virtual index_t remove_flagged_cells(environment& e, const removal_callback& callback) = 0;
 	virtual void update_positions(environment& e) = 0;
 
+	virtual void add_spring(environment& e, index_t first, index_t second, bool attacking) = 0;
+	virtual void remove_spring(environment& e, index_t first, index_t second) = 0;
+	virtual void add_neighbor(environment& e, index_t first, index_t second) = 0;
+	virtual void remove_neighbor(environment& e, index_t first, index_t second) = 0;
+
 	virtual migration_bias_func_ptr create_migration_bias_functor(environment& e, migration_bias_type type) = 0;
 
 	virtual ~solver() = default;

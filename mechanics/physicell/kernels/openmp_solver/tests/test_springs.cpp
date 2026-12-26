@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "openmp_solver.h"
 #include "position_solver.h"
 
 using namespace physicore;
@@ -15,6 +16,98 @@ public:
 	using physicore::generic_agent_solver<mechanical_agent>::retrieve_agent_data;
 };
 } // namespace
+
+TEST(PairRelationsTest, SymmetricIdempotentOperations)
+{
+	environment env({ 2, { -500, -500, -500 }, { 500, 500, 500 }, { 20, 20, 20 } }, 1, 1, 0.1);
+	env.solver = std::make_unique<kernels::openmp_solver::openmp_solver>();
+	for (int i = 0; i < 3; ++i)
+		env.agents->create();
+	auto& state = agent_retriever().retrieve_agent_data(*env.agents).state_data;
+
+	state.neighbors[0] = { 1, 2 };
+	env.add_neighbor(0, 1);
+	env.add_neighbor(1, 0);
+	EXPECT_EQ(state.neighbors[0], (std::vector<index_t> { 1, 2 }));
+	EXPECT_EQ(state.neighbors[1], (std::vector<index_t> { 0 }));
+	env.remove_neighbor(1, 0);
+	env.remove_neighbor(0, 1);
+	EXPECT_EQ(state.neighbors[0], (std::vector<index_t> { 2 }));
+	EXPECT_TRUE(state.neighbors[1].empty());
+
+	state.springs[0] = { { 1, true }, { 2, false } };
+	state.springs[2] = { { 0, false } };
+	env.add_spring(0, 1);
+	env.add_spring(1, 0);
+	EXPECT_EQ(state.springs[0], (std::vector<std::pair<index_t, bool>> { { 1, true }, { 2, false } }));
+	EXPECT_EQ(state.springs[1], (std::vector<std::pair<index_t, bool>> { { 0, false } }));
+	env.remove_spring(1, 0);
+	env.remove_spring(0, 1);
+	EXPECT_EQ(state.springs[0], (std::vector<std::pair<index_t, bool>> { { 2, false } }));
+	EXPECT_TRUE(state.springs[1].empty());
+	EXPECT_EQ(state.springs[2], (std::vector<std::pair<index_t, bool>> { { 0, false } }));
+}
+
+TEST(PairRelationsTest, AttackingFlagIsAppliedToNewSpringEntries)
+{
+	environment env({ 2, { -500, -500, -500 }, { 500, 500, 500 }, { 20, 20, 20 } }, 1, 1, 0.1);
+	env.solver = std::make_unique<kernels::openmp_solver::openmp_solver>();
+	env.agents->create();
+	env.agents->create();
+	auto& springs = agent_retriever().retrieve_agent_data(*env.agents).state_data.springs;
+
+	env.add_spring(0, 1, true);
+	EXPECT_EQ(springs[0], (std::vector<std::pair<index_t, bool>> { { 1, true } }));
+	EXPECT_EQ(springs[1], (std::vector<std::pair<index_t, bool>> { { 0, true } }));
+	env.add_spring(0, 1, false);
+	EXPECT_EQ(springs[0], (std::vector<std::pair<index_t, bool>> { { 1, true } }));
+	EXPECT_EQ(springs[1], (std::vector<std::pair<index_t, bool>> { { 0, true } }));
+	env.remove_spring(0, 1);
+	env.add_spring(0, 1, false);
+	EXPECT_EQ(springs[0], (std::vector<std::pair<index_t, bool>> { { 1, false } }));
+	EXPECT_EQ(springs[1], (std::vector<std::pair<index_t, bool>> { { 0, false } }));
+}
+
+#ifndef NDEBUG
+TEST(PairRelationsTest, AssertsOnInvalidPairs)
+{
+	environment env({ 2, { -500, -500, -500 }, { 500, 500, 500 }, { 20, 20, 20 } }, 1, 1, 0.1);
+	env.solver = std::make_unique<kernels::openmp_solver::openmp_solver>();
+	env.agents->create();
+	EXPECT_DEATH(env.add_spring(0, 1), "Agent index out of range");
+	EXPECT_DEATH(env.remove_spring(1, 0), "Agent index out of range");
+	EXPECT_DEATH(env.add_neighbor(0, 1), "Agent index out of range");
+	EXPECT_DEATH(env.remove_neighbor(1, 0), "Agent index out of range");
+	EXPECT_DEATH(env.add_spring(0, 0), "Agent pair must contain distinct indices");
+	EXPECT_DEATH(env.remove_spring(0, 0), "Agent pair must contain distinct indices");
+	EXPECT_DEATH(env.add_neighbor(0, 0), "Agent pair must contain distinct indices");
+	EXPECT_DEATH(env.remove_neighbor(0, 0), "Agent pair must contain distinct indices");
+}
+#endif
+
+TEST(PairRelationsTest, AutomaticAttachmentDoesNotDuplicateExplicitSpring)
+{
+	environment env({ 2, { -500, -500, -500 }, { 500, 500, 500 }, { 20, 20, 20 } }, 1, 1, 0.1);
+	env.solver = std::make_unique<kernels::openmp_solver::openmp_solver>();
+	for (int i = 0; i < 2; ++i)
+	{
+		auto* agent = env.agents->create();
+		agent->is_movable() = 1;
+		agent->attachment_rate() = 1000;
+		agent->detachment_rate() = 0;
+		agent->maximum_number_of_attachments() = 3;
+		agent->cell_adhesion_affinities()[0] = 1;
+		agent->agent_type_index() = 0;
+		agent->position()[0] = i * 10;
+		agent->position()[1] = 0;
+	}
+	env.add_neighbor(0, 1);
+	env.add_spring(0, 1);
+	env.compute_spring_attachments();
+	auto& state = agent_retriever().retrieve_agent_data(*env.agents).state_data;
+	EXPECT_EQ(state.springs[0], (std::vector<std::pair<index_t, bool>> { { 1, false } }));
+	EXPECT_EQ(state.springs[1], (std::vector<std::pair<index_t, bool>> { { 0, false } }));
+}
 
 TEST(UpdateSpringAttachmentsTest, Simple2D)
 {

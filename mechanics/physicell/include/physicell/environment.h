@@ -36,6 +36,15 @@ public:
 	index_t remove_flagged_cells(const removal_callback& callback = {});
 	void update_positions();
 
+	// Pair operations require distinct, current agent indices and external synchronization.
+	// The OpenMP solver checks the indices with assertions, which are disabled in release builds.
+	// Neighbor changes last until the next compute_velocities(); spring changes persist until removed or detached.
+	// attacking applies to new entries on both agents; existing entries are not changed.
+	void add_spring(index_t first, index_t second, bool attacking = false);
+	void remove_spring(index_t first, index_t second);
+	void add_neighbor(index_t first, index_t second);
+	void remove_neighbor(index_t first, index_t second);
+
 	mechanical_container_ptr agents;
 	solver_ptr solver;
 	serializer_ptr serializer;
