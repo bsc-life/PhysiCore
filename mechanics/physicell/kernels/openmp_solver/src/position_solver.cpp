@@ -406,7 +406,10 @@ void update_spring_attachments_internal(index_t agents_count, real_t time_step, 
 #pragma omp critical
 				{
 					if ((index_t)springs[this_cell_index].size() < maximum_number_of_attachments[this_cell_index]
-						&& (index_t)springs[other_cell_index].size() < maximum_number_of_attachments[other_cell_index])
+						&& (index_t)springs[other_cell_index].size() < maximum_number_of_attachments[other_cell_index]
+						&& std::ranges::find(springs[this_cell_index], other_cell_index,
+											 &std::pair<index_t, bool>::first)
+							   == springs[this_cell_index].end())
 					{
 						springs[this_cell_index].emplace_back(other_cell_index, false);
 						springs[other_cell_index].emplace_back(this_cell_index, false);
