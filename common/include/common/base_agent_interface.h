@@ -23,9 +23,10 @@ public:
 	base_agent_interface(base_agent_interface&&) = delete;
 	base_agent_interface& operator=(const base_agent_interface&) = delete;
 	base_agent_interface& operator=(base_agent_interface&&) = delete;
+	virtual ~base_agent_interface() = default;
 
 	virtual std::span<real_t> position() = 0;
-	virtual ~base_agent_interface() = default;
+	const index_t& container_index() const { return index; }
 };
 
 } // namespace physicore
