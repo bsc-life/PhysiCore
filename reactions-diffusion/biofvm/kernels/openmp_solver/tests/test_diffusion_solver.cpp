@@ -1,3 +1,8 @@
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <vector>
+
 #include <biofvm/microenvironment.h>
 #include <gtest/gtest.h>
 
@@ -56,6 +61,76 @@ std::unique_ptr<microenvironment> biorobots_microenv(cartesian_mesh mesh)
 
 	return m;
 }
+
+// Solves substrates [first_substrate, first_substrate + substrates_count) together. Coefficients and initial densities
+// depend only on the global substrate index and the voxel, so the result for a substrate must not depend on which other
+// substrates it is solved with. Densities are returned in the s, x, y, z order (s is the fastest).
+std::vector<real_t> solve_substrates(const cartesian_mesh& mesh, index_t first_substrate, index_t substrates_count,
+									 index_t iterations)
+{
+	microenvironment m(mesh, substrates_count, 0.01);
+	m.diffusion_coefficients = std::make_unique<real_t[]>(substrates_count);
+	m.decay_rates = std::make_unique<real_t[]>(substrates_count);
+	m.initial_conditions = std::make_unique<real_t[]>(substrates_count);
+
+	for (index_t s = 0; s < substrates_count; ++s)
+	{
+		const auto global_s = static_cast<real_t>(first_substrate + s);
+		m.diffusion_coefficients[s] = 1000 + 3000 * global_s;
+		m.decay_rates[s] = 0.1 + 2 * global_s;
+		m.initial_conditions[s] = 0;
+	}
+
+	diffusion_solver solver;
+
+	solver.prepare(m, iterations);
+	solver.initialize();
+
+	auto dens_l = solver.get_substrates_layout<3>();
+	real_t* densities = solver.get_substrates_pointer();
+
+	for (index_t z = 0; z < mesh.grid_shape[2]; ++z)
+		for (index_t y = 0; y < mesh.grid_shape[1]; ++y)
+			for (index_t x = 0; x < mesh.grid_shape[0]; ++x)
+				for (index_t s = 0; s < substrates_count; ++s)
+					(dens_l | noarr::get_at<'x', 'y', 'z', 's'>(densities, x, y, z, s)) =
+						static_cast<real_t>(1 + (7 * x + 13 * y + 29 * z + 3 * (first_substrate + s)) % 31);
+
+#pragma omp parallel
+	solver.solve();
+
+	std::vector<real_t> result;
+	result.reserve(mesh.voxel_count() * substrates_count);
+
+	for (index_t z = 0; z < mesh.grid_shape[2]; ++z)
+		for (index_t y = 0; y < mesh.grid_shape[1]; ++y)
+			for (index_t x = 0; x < mesh.grid_shape[0]; ++x)
+				for (index_t s = 0; s < substrates_count; ++s)
+					result.push_back(dens_l | noarr::get_at<'x', 'y', 'z', 's'>(densities, x, y, z, s));
+
+	return result;
+}
+
+void expect_same_as_solved_alone(const cartesian_mesh& mesh, index_t substrates_count, index_t iterations)
+{
+	const auto together = solve_substrates(mesh, 0, substrates_count, iterations);
+
+	for (index_t s = 0; s < substrates_count; ++s)
+	{
+		const auto alone = solve_substrates(mesh, s, 1, iterations);
+
+		real_t max_relative_error = 0;
+		for (std::size_t voxel = 0; voxel < alone.size(); ++voxel)
+			max_relative_error =
+				std::max(max_relative_error,
+						 std::abs(together[voxel * substrates_count + s] - alone[voxel]) / std::abs(alone[voxel]));
+
+		EXPECT_LT(max_relative_error, 1e-10) << "substrate " << s << " of " << substrates_count;
+	}
+}
+
+class DiffusionSolverSubstratesTest : public testing::TestWithParam<index_t>
+{};
 } // namespace
 
 TEST(DiffusionSolverTest, Uniform1D)
@@ -262,4 +337,37 @@ TEST(DiffusionSolverTest, Random3D)
 					EXPECT_NEAR((dens_l | noarr::get_at<'x', 'y', 'z', 's'>(densities, x, y, z, s)), expected[index],
 								1e-6);
 				}
+}
+
+// The xs row is solved in tiles whose size is generally not a multiple of the substrates count, so a tile does not have
+// to start with substrate 0. The mesh sizes are chosen so the row contains both full and partial blocks of tiles.
+TEST_P(DiffusionSolverSubstratesTest, SameAsSolvedAlone2D)
+{
+	const cartesian_mesh mesh(2, { 0, 0, 0 }, { 1000, 120, 0 }, { 20, 20, 20 });
+
+	expect_same_as_solved_alone(mesh, GetParam(), 3);
+}
+
+TEST_P(DiffusionSolverSubstratesTest, SameAsSolvedAlone3D)
+{
+	const cartesian_mesh mesh(3, { 0, 0, 0 }, { 300, 120, 100 }, { 20, 20, 20 });
+
+	expect_same_as_solved_alone(mesh, GetParam(), 3);
+}
+
+INSTANTIATE_TEST_SUITE_P(SubstratesCount, DiffusionSolverSubstratesTest, testing::Range<index_t>(1, 9));
+
+// More substrates than twice the tile size, so a single voxel spans multiple full tiles and a remainder
+TEST(DiffusionSolverTest, SubstratesSpanMultipleTiles2D)
+{
+	const cartesian_mesh mesh(2, { 0, 0, 0 }, { 40, 100, 0 }, { 20, 20, 20 });
+
+	expect_same_as_solved_alone(mesh, 100, 1);
+}
+
+TEST(DiffusionSolverTest, SubstratesSpanMultipleTiles3D)
+{
+	const cartesian_mesh mesh(3, { 0, 0, 0 }, { 40, 100, 80 }, { 20, 20, 20 });
+
+	expect_same_as_solved_alone(mesh, 100, 1);
 }
