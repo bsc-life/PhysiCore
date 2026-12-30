@@ -17,19 +17,38 @@ void openmp_solver::initialize(biofvm::microenvironment& m)
 	c_solver.initialize(m);
 }
 
+void openmp_solver::diffusion_decay_step(biofvm::microenvironment& m)
+{
+	d_solver.solve();
+
+	dirichlet_solver::solve(m, d_solver);
+
+	b_solver.solve(m, d_solver);
+}
+
 void openmp_solver::solve(biofvm::microenvironment& m, index_t iterations)
 {
 #pragma omp parallel
 	for (index_t it = 0; it < iterations; it++)
 	{
-		d_solver.solve();
-
-		dirichlet_solver::solve(m, d_solver);
-
-		b_solver.solve(m, d_solver);
+		diffusion_decay_step(m);
 
 		c_solver.simulate_secretion_and_uptake(m, d_solver, recompute_cells);
 	}
+
+	recompute_cells = false;
+}
+
+void openmp_solver::simulate_diffusion_decay(biofvm::microenvironment& m)
+{
+#pragma omp parallel
+	diffusion_decay_step(m);
+}
+
+void openmp_solver::simulate_secretion_and_uptake(biofvm::microenvironment& m)
+{
+#pragma omp parallel
+	c_solver.simulate_secretion_and_uptake(m, d_solver, recompute_cells);
 
 	recompute_cells = false;
 }

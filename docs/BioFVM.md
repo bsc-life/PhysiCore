@@ -109,6 +109,22 @@ m->run_single_timestep();
 std::cout << "Time: " << m->simulation_time << std::endl;
 ```
 
+##### Run Diffusion and Cell Secretion Separately
+
+`run_single_timestep()` consists of two parts, which can also be called on their own, e.g., when cell secretion and uptake has to be scheduled by the phenotype loop:
+
+```cpp
+// Diffusion-decay, Dirichlet conditions and bulk supply/uptake
+m->simulate_diffusion_decay();
+
+// Secretion, uptake and net export of agents
+m->simulate_secretion_and_uptake();
+```
+
+Both parts advance by `diffusion_timestep`. Use them instead of `run_single_timestep()`, not in addition to it, otherwise the part is applied twice.
+
+Secretion and uptake caches values derived from agent data (positions, volumes, rates, and agent count). After changing any of these, call `m->solver->recompute_positional_data(*m)`; the next secretion and uptake then picks up the changes. This applies to `run_single_timestep()` as well.
+
 ##### Query Substrate Densities
 
 ```cpp
@@ -246,8 +262,12 @@ public:
     // Initialize substrate densities
     virtual void initialize(microenvironment& m) = 0;
 
-    // Solve diffusion-decay for N iterations (initialize first)
+    // Run N full timesteps (initialize first)
     virtual void solve(microenvironment& m, index_t iterations) = 0;
+
+    // The two parts of a timestep, callable separately
+    virtual void simulate_diffusion_decay(microenvironment& m) = 0;
+    virtual void simulate_secretion_and_uptake(microenvironment& m) = 0;
 
     // Access substrate density
     virtual real_t get_substrate_density(

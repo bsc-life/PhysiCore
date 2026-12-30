@@ -12,9 +12,14 @@ class mock_solver : public solver
 {
 public:
 	index_t released_agent_index = 0;
+	index_t solve_calls = 0;
+	index_t diffusion_calls = 0;
+	index_t secretion_calls = 0;
 
 	void initialize(microenvironment& /*m*/) override {}
-	void solve(microenvironment& /*m*/, index_t /*iterations*/) override {}
+	void solve(microenvironment& /*m*/, index_t /*iterations*/) override { solve_calls++; }
+	void simulate_diffusion_decay(microenvironment& /*m*/) override { diffusion_calls++; }
+	void simulate_secretion_and_uptake(microenvironment& /*m*/) override { secretion_calls++; }
 	void release_internalized_substrates(microenvironment& /*m*/, index_t agent_index) override
 	{
 		released_agent_index = agent_index;
@@ -49,6 +54,26 @@ TEST(MicroenvironmentTest, ReleaseInternalizedSubstratesDelegatesToSolver)
 	environment.release_internalized_substrates(7);
 
 	EXPECT_EQ(mock_ptr->released_agent_index, 7);
+}
+
+TEST(MicroenvironmentTest, TimestepPartsDelegateToSolver)
+{
+	const cartesian_mesh mesh(1, { 0, 0, 0 }, { 1, 1, 1 }, { 1, 1, 1 });
+	microenvironment environment(mesh, 0, 1.0);
+	auto mock = std::make_unique<mock_solver>();
+	auto* mock_ptr = mock.get();
+	environment.solver = std::move(mock);
+
+	environment.simulate_secretion_and_uptake();
+
+	EXPECT_EQ(mock_ptr->secretion_calls, 1);
+	EXPECT_EQ(mock_ptr->diffusion_calls, 0);
+
+	environment.simulate_diffusion_decay();
+
+	EXPECT_EQ(mock_ptr->secretion_calls, 1);
+	EXPECT_EQ(mock_ptr->diffusion_calls, 1);
+	EXPECT_EQ(mock_ptr->solve_calls, 0);
 }
 
 TEST(SolverRegistryTest, CheckPresentSolvers)

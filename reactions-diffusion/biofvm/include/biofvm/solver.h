@@ -22,8 +22,17 @@ public:
 	// Set initial values (such as substrate densities) in the microenvironment
 	virtual void initialize(microenvironment& m) = 0;
 
-	// Solve the diffusion-decay equations; initialize(m) must be called first, outside parallel regions.
+	// Run full timesteps, each being simulate_diffusion_decay followed by simulate_secretion_and_uptake;
+	// initialize(m) must be called first, outside parallel regions.
 	virtual void solve(microenvironment& m, index_t iterations) = 0;
+
+	// The two parts of a timestep, for callers that need to schedule them separately. They have the same preconditions
+	// as solve and must not be combined with it within one timestep, otherwise the part would be applied twice.
+
+	// Diffusion-decay, Dirichlet conditions and bulk supply/uptake; does not involve agents
+	virtual void simulate_diffusion_decay(microenvironment& m) = 0;
+	// Secretion, uptake and net export of agents
+	virtual void simulate_secretion_and_uptake(microenvironment& m) = 0;
 
 	// Release a cell's internalized substrates into the microenvironment
 	virtual void release_internalized_substrates(microenvironment& m, index_t agent_index) = 0;
