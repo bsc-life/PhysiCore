@@ -1,6 +1,6 @@
 vcpkg_from_git(
   OUT_SOURCE_PATH SOURCE_PATH URL https://github.com/NVIDIA/cccl.git REF
-  db78d421a0ce92ed159400d800268574aded45e3)
+  28101b07413743e1dcca8ca8af1cfc63e8cff2d1)
 
 vcpkg_cmake_configure(
   SOURCE_PATH

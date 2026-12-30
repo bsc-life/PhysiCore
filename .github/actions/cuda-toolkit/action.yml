@@ -4,11 +4,39 @@ description: 'GitHub Action to install the CUDA Toolkit on Ubuntu and Windows ru
 runs:
   using: 'composite'
   steps:
-    - name: Install CUDA Toolkit
-      if: runner.os == 'Linux' || (runner.os == 'Windows' && runner.arch != 'ARM64')
+    - name: Install CUDA Toolkit (Linux)
+      if: runner.os == 'Linux'
       uses: jimver/cuda-toolkit@v0.2.36
       with:
         method: 'network'
         # The Ubuntu 26.04 NVIDIA repo only ships CUDA >= 13.3 (13.2 is missing)
         cuda: '13.3.1'
-        sub-packages: ${{ runner.os == 'Linux' && '["nvcc"]' || '["crt", "cudart", "nvcc", "nvvm"]' }}
+        sub-packages: '["nvcc"]'
+
+    # TODO: Temporary. CUDA 13.3's cudafe++ crashes (0xC0000005) on MSVC 14.52, the default
+    # toolset of windows-latest, and jimver/cuda-toolkit does not support anything newer than
+    # 13.3.1 yet. Once it supports CUDA 13.5 (https://github.com/Jimver/cuda-toolkit/pull/448),
+    # remove this step and use the action for Windows again, with sub-packages
+    # ["crt", "cudart", "nvcc", "nvvm"].
+    - name: Install CUDA Toolkit (Windows)
+      if: runner.os == 'Windows' && runner.arch != 'ARM64'
+      shell: pwsh
+      env:
+        CUDA_VERSION: '13.5.1'
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $majorMinor = ($env:CUDA_VERSION -split '\.')[0..1] -join '.'
+        $installer = Join-Path $env:RUNNER_TEMP 'cuda_installer.exe'
+        $url = "https://developer.download.nvidia.com/compute/cuda/$env:CUDA_VERSION/network_installers/cuda_$($env:CUDA_VERSION)_windows_x86_64_network.exe"
+        Invoke-WebRequest $url -OutFile $installer
+
+        $packages = 'crt', 'cudart', 'nvcc', 'nvvm' | ForEach-Object { "${_}_$majorMinor" }
+        $process = Start-Process $installer -ArgumentList (@('-s') + $packages) -Wait -PassThru
+        if ($process.ExitCode -ne 0) { throw "CUDA installer failed with exit code $($process.ExitCode)" }
+
+        $cudaPath = "C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v$majorMinor"
+        & "$cudaPath\bin\nvcc.exe" --version
+        if ($LASTEXITCODE -ne 0) { throw 'nvcc is not usable after the installation' }
+
+        "CUDA_PATH=$cudaPath" >> $env:GITHUB_ENV
+        "$cudaPath\bin" >> $env:GITHUB_PATH
