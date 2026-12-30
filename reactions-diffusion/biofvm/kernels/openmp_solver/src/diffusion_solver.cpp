@@ -213,6 +213,10 @@ void solve_slice_y_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 						  ^ noarr::into_blocks_static<'c', 'b', 'x', 's'>(substrate_count * s_copies)
 						  ^ noarr::into_blocks_static<'s', 'p', 'S', 's'>(xs_tile_size);
 
+	// The coefficients cover a whole xs block. The tile size is generally not a multiple of the substrates count, so a
+	// tile may start with any substrate and the coefficients must be indexed from the start of the block.
+	const auto tile_size = static_cast<index_t>(xs_tile_size);
+
 	// body
 	{
 		auto b_dens_l = blocked_dens_l ^ noarr::fix<'b'>(noarr::lit<0>);
@@ -229,13 +233,15 @@ void solve_slice_y_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 
 				for (index_t S = 0; S < S_len; S++)
 				{
+					const index_t tile_offset = S * tile_size;
+
 					for (index_t i = 1; i < n; i++)
 					{
 						for (index_t s = 0; s < s_len; s++)
 						{
 							(bb_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, i, x, S, s)) =
 								(bb_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, i, x, S, s))
-								+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, s))
+								+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
 									  * (bb_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, i - 1, x, S, s));
 						}
 					}
@@ -243,7 +249,7 @@ void solve_slice_y_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 					{
 						(bb_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, n - 1, x, S, s)) =
 							(bb_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, n - 1, x, S, s))
-							* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, s));
+							* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
 					}
 					for (index_t i = n - 2; i >= 0; i--)
 					{
@@ -251,8 +257,9 @@ void solve_slice_y_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 						{
 							(bb_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, i, x, S, s)) =
 								((bb_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, i, x, S, s))
-								 + c_[s] * (bb_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, i + 1, x, S, s)))
-								* (diag_l | noarr::get_at<'i', 'c'>(b, i, s));
+								 + c_[tile_offset + s]
+									   * (bb_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, i + 1, x, S, s)))
+								* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
 						}
 					}
 				}
@@ -262,6 +269,8 @@ void solve_slice_y_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 			{
 				auto br_dens_l = b_dens_l ^ noarr::fix<'p'>(noarr::lit<1>);
 				const index_t s_len = br_dens_l | noarr::get_length<'s'>();
+				const index_t tile_offset =
+					((b_dens_l ^ noarr::fix<'p'>(noarr::lit<0>)) | noarr::get_length<'S'>()) * tile_size;
 
 				for (index_t i = 1; i < n; i++)
 				{
@@ -269,7 +278,7 @@ void solve_slice_y_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 					{
 						(br_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, i, x, noarr::lit<0>, s)) =
 							(br_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, i, x, noarr::lit<0>, s))
-							+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, s))
+							+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
 								  * (br_dens_l
 									 | noarr::get_at<'y', 'x', 'S', 's'>(densities, i - 1, x, noarr::lit<0>, s));
 					}
@@ -278,7 +287,7 @@ void solve_slice_y_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 				{
 					(br_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, n - 1, x, noarr::lit<0>, s)) =
 						(br_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, n - 1, x, noarr::lit<0>, s))
-						* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, s));
+						* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
 				}
 				for (index_t i = n - 2; i >= 0; i--)
 				{
@@ -286,10 +295,10 @@ void solve_slice_y_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 					{
 						(br_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, i, x, noarr::lit<0>, s)) =
 							((br_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, i, x, noarr::lit<0>, s))
-							 + c_[s]
+							 + c_[tile_offset + s]
 								   * (br_dens_l
 									  | noarr::get_at<'y', 'x', 'S', 's'>(densities, i + 1, x, noarr::lit<0>, s)))
-							* (diag_l | noarr::get_at<'i', 'c'>(b, i, s));
+							* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
 					}
 				}
 			}
@@ -309,13 +318,15 @@ void solve_slice_y_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 #pragma omp for schedule(static) nowait
 			for (index_t S = 0; S < S_len; S++)
 			{
+				const index_t tile_offset = S * tile_size;
+
 				for (index_t i = 1; i < n; i++)
 				{
 					for (index_t s = 0; s < s_len; s++)
 					{
 						(rb_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, i, noarr::lit<0>, S, s)) =
 							(rb_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, i, noarr::lit<0>, S, s))
-							+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, s))
+							+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
 								  * (rb_dens_l
 									 | noarr::get_at<'y', 'x', 'S', 's'>(densities, i - 1, noarr::lit<0>, S, s));
 					}
@@ -324,7 +335,7 @@ void solve_slice_y_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 				{
 					(rb_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, n - 1, noarr::lit<0>, S, s)) =
 						(rb_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, n - 1, noarr::lit<0>, S, s))
-						* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, s));
+						* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
 				}
 				for (index_t i = n - 2; i >= 0; i--)
 				{
@@ -332,10 +343,10 @@ void solve_slice_y_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 					{
 						(rb_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, i, noarr::lit<0>, S, s)) =
 							((rb_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, i, noarr::lit<0>, S, s))
-							 + c_[s]
+							 + c_[tile_offset + s]
 								   * (rb_dens_l
 									  | noarr::get_at<'y', 'x', 'S', 's'>(densities, i + 1, noarr::lit<0>, S, s)))
-							* (diag_l | noarr::get_at<'i', 'c'>(b, i, s));
+							* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
 					}
 				}
 			}
@@ -345,6 +356,8 @@ void solve_slice_y_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 		{
 			auto rr_dens_l = r_dens_l ^ noarr::fix<'p'>(noarr::lit<1>);
 			const index_t s_len = rr_dens_l | noarr::get_length<'s'>();
+			const index_t tile_offset =
+				((r_dens_l ^ noarr::fix<'p'>(noarr::lit<0>)) | noarr::get_length<'S'>()) * tile_size;
 
 #pragma omp single
 			{
@@ -355,7 +368,7 @@ void solve_slice_y_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 						(rr_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, i, noarr::lit<0>, noarr::lit<0>, s)) =
 							(rr_dens_l
 							 | noarr::get_at<'y', 'x', 'S', 's'>(densities, i, noarr::lit<0>, noarr::lit<0>, s))
-							+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, s))
+							+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
 								  * (rr_dens_l
 									 | noarr::get_at<'y', 'x', 'S', 's'>(densities, i - 1, noarr::lit<0>, noarr::lit<0>,
 																		 s));
@@ -366,7 +379,7 @@ void solve_slice_y_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 					(rr_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, n - 1, noarr::lit<0>, noarr::lit<0>, s)) =
 						(rr_dens_l
 						 | noarr::get_at<'y', 'x', 'S', 's'>(densities, n - 1, noarr::lit<0>, noarr::lit<0>, s))
-						* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, s));
+						* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
 				}
 				for (index_t i = n - 2; i >= 0; i--)
 				{
@@ -375,11 +388,11 @@ void solve_slice_y_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 						(rr_dens_l | noarr::get_at<'y', 'x', 'S', 's'>(densities, i, noarr::lit<0>, noarr::lit<0>, s)) =
 							((rr_dens_l
 							  | noarr::get_at<'y', 'x', 'S', 's'>(densities, i, noarr::lit<0>, noarr::lit<0>, s))
-							 + c_[s]
+							 + c_[tile_offset + s]
 								   * (rr_dens_l
 									  | noarr::get_at<'y', 'x', 'S', 's'>(densities, i + 1, noarr::lit<0>,
 																		  noarr::lit<0>, s)))
-							* (diag_l | noarr::get_at<'i', 'c'>(b, i, s));
+							* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
 					}
 				}
 			}
@@ -400,6 +413,10 @@ void solve_slice_y_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 						  ^ noarr::into_blocks_static<'c', 'b', 'x', 's'>(substrate_count * s_copies)
 						  ^ noarr::into_blocks_static<'s', 'p', 'S', 's'>(xs_tile_size);
 
+	// The coefficients cover a whole xs block. The tile size is generally not a multiple of the substrates count, so a
+	// tile may start with any substrate and the coefficients must be indexed from the start of the block.
+	const auto tile_size = static_cast<index_t>(xs_tile_size);
+
 #pragma omp for schedule(static) nowait
 	for (index_t z = 0; z < z_len; z++)
 	{
@@ -418,13 +435,15 @@ void solve_slice_y_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 
 					for (index_t S = 0; S < S_len; S++)
 					{
+						const index_t tile_offset = S * tile_size;
+
 						for (index_t i = 1; i < n; i++)
 						{
 							for (index_t s = 0; s < s_len; s++)
 							{
 								(bb_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, x, S, s)) =
 									(bb_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, x, S, s))
-									+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, s))
+									+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
 										  * (bb_dens_l
 											 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i - 1, x, S, s));
 							}
@@ -433,7 +452,7 @@ void solve_slice_y_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 						{
 							(bb_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, n - 1, x, S, s)) =
 								(bb_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, n - 1, x, S, s))
-								* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, s));
+								* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
 						}
 						for (index_t i = n - 2; i >= 0; i--)
 						{
@@ -441,10 +460,10 @@ void solve_slice_y_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 							{
 								(bb_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, x, S, s)) =
 									((bb_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, x, S, s))
-									 + c_[s]
+									 + c_[tile_offset + s]
 										   * (bb_dens_l
 											  | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i + 1, x, S, s)))
-									* (diag_l | noarr::get_at<'i', 'c'>(b, i, s));
+									* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
 							}
 						}
 					}
@@ -454,6 +473,8 @@ void solve_slice_y_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 				{
 					auto br_dens_l = b_dens_l ^ noarr::fix<'p'>(noarr::lit<1>);
 					const index_t s_len = br_dens_l | noarr::get_length<'s'>();
+					const index_t tile_offset =
+						((b_dens_l ^ noarr::fix<'p'>(noarr::lit<0>)) | noarr::get_length<'S'>()) * tile_size;
 
 					for (index_t i = 1; i < n; i++)
 					{
@@ -462,7 +483,7 @@ void solve_slice_y_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 							(br_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, x, noarr::lit<0>, s)) =
 								(br_dens_l
 								 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, x, noarr::lit<0>, s))
-								+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, s))
+								+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
 									  * (br_dens_l
 										 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i - 1, x, noarr::lit<0>,
 																				  s));
@@ -473,7 +494,7 @@ void solve_slice_y_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 						(br_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, n - 1, x, noarr::lit<0>, s)) =
 							(br_dens_l
 							 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, n - 1, x, noarr::lit<0>, s))
-							* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, s));
+							* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
 					}
 					for (index_t i = n - 2; i >= 0; i--)
 					{
@@ -482,11 +503,11 @@ void solve_slice_y_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 							(br_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, x, noarr::lit<0>, s)) =
 								((br_dens_l
 								  | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, x, noarr::lit<0>, s))
-								 + c_[s]
+								 + c_[tile_offset + s]
 									   * (br_dens_l
 										  | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i + 1, x,
 																				   noarr::lit<0>, s)))
-								* (diag_l | noarr::get_at<'i', 'c'>(b, i, s));
+								* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
 						}
 					}
 				}
@@ -505,6 +526,8 @@ void solve_slice_y_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 
 				for (index_t S = 0; S < S_len; S++)
 				{
+					const index_t tile_offset = S * tile_size;
+
 					for (index_t i = 1; i < n; i++)
 					{
 						for (index_t s = 0; s < s_len; s++)
@@ -512,7 +535,7 @@ void solve_slice_y_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 							(rb_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, noarr::lit<0>, S, s)) =
 								(rb_dens_l
 								 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, noarr::lit<0>, S, s))
-								+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, s))
+								+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
 									  * (rb_dens_l
 										 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i - 1, noarr::lit<0>, S,
 																				  s));
@@ -523,7 +546,7 @@ void solve_slice_y_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 						(rb_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, n - 1, noarr::lit<0>, S, s)) =
 							(rb_dens_l
 							 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, n - 1, noarr::lit<0>, S, s))
-							* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, s));
+							* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
 					}
 					for (index_t i = n - 2; i >= 0; i--)
 					{
@@ -532,11 +555,11 @@ void solve_slice_y_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 							(rb_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, noarr::lit<0>, S, s)) =
 								((rb_dens_l
 								  | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, noarr::lit<0>, S, s))
-								 + c_[s]
+								 + c_[tile_offset + s]
 									   * (rb_dens_l
 										  | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i + 1, noarr::lit<0>,
 																				   S, s)))
-								* (diag_l | noarr::get_at<'i', 'c'>(b, i, s));
+								* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
 						}
 					}
 				}
@@ -546,6 +569,8 @@ void solve_slice_y_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 			{
 				auto rr_dens_l = r_dens_l ^ noarr::fix<'p'>(noarr::lit<1>);
 				const index_t s_len = rr_dens_l | noarr::get_length<'s'>();
+				const index_t tile_offset =
+					((r_dens_l ^ noarr::fix<'p'>(noarr::lit<0>)) | noarr::get_length<'S'>()) * tile_size;
 
 				for (index_t i = 1; i < n; i++)
 				{
@@ -555,7 +580,7 @@ void solve_slice_y_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 						 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, noarr::lit<0>, noarr::lit<0>, s)) =
 							(rr_dens_l
 							 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, noarr::lit<0>, noarr::lit<0>, s))
-							+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, s))
+							+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
 								  * (rr_dens_l
 									 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i - 1, noarr::lit<0>,
 																			  noarr::lit<0>, s));
@@ -567,7 +592,7 @@ void solve_slice_y_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 					 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, n - 1, noarr::lit<0>, noarr::lit<0>, s)) =
 						(rr_dens_l
 						 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, n - 1, noarr::lit<0>, noarr::lit<0>, s))
-						* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, s));
+						* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
 				}
 				for (index_t i = n - 2; i >= 0; i--)
 				{
@@ -578,11 +603,11 @@ void solve_slice_y_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 							((rr_dens_l
 							  | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, noarr::lit<0>, noarr::lit<0>,
 																	   s))
-							 + c_[s]
+							 + c_[tile_offset + s]
 								   * (rr_dens_l
 									  | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i + 1, noarr::lit<0>,
 																			   noarr::lit<0>, s)))
-							* (diag_l | noarr::get_at<'i', 'c'>(b, i, s));
+							* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
 					}
 				}
 			}
@@ -603,6 +628,10 @@ void solve_slice_z_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 						  ^ noarr::into_blocks_static<'c', 'b', 'x', 's'>(substrate_count * s_copies)
 						  ^ noarr::into_blocks_static<'s', 'p', 'S', 's'>(xs_tile_size);
 
+	// The coefficients cover a whole xs block. The tile size is generally not a multiple of the substrates count, so a
+	// tile may start with any substrate and the coefficients must be indexed from the start of the block.
+	const auto tile_size = static_cast<index_t>(xs_tile_size);
+
 #pragma omp for schedule(static) nowait
 	for (index_t y = 0; y < y_len; y++)
 	{
@@ -621,13 +650,15 @@ void solve_slice_z_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 
 					for (index_t S = 0; S < S_len; S++)
 					{
+						const index_t tile_offset = S * tile_size;
+
 						for (index_t i = 1; i < n; i++)
 						{
 							for (index_t s = 0; s < s_len; s++)
 							{
 								(bb_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, x, S, s)) =
 									(bb_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, x, S, s))
-									+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, s))
+									+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
 										  * (bb_dens_l
 											 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i - 1, x, S, s));
 							}
@@ -636,7 +667,7 @@ void solve_slice_z_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 						{
 							(bb_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, n - 1, x, S, s)) =
 								(bb_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, n - 1, x, S, s))
-								* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, s));
+								* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
 						}
 						for (index_t i = n - 2; i >= 0; i--)
 						{
@@ -644,10 +675,10 @@ void solve_slice_z_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 							{
 								(bb_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, x, S, s)) =
 									((bb_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, x, S, s))
-									 + c_[s]
+									 + c_[tile_offset + s]
 										   * (bb_dens_l
 											  | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i + 1, x, S, s)))
-									* (diag_l | noarr::get_at<'i', 'c'>(b, i, s));
+									* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
 							}
 						}
 					}
@@ -657,6 +688,8 @@ void solve_slice_z_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 				{
 					auto br_dens_l = b_dens_l ^ noarr::fix<'p'>(noarr::lit<1>);
 					const index_t s_len = br_dens_l | noarr::get_length<'s'>();
+					const index_t tile_offset =
+						((b_dens_l ^ noarr::fix<'p'>(noarr::lit<0>)) | noarr::get_length<'S'>()) * tile_size;
 
 					for (index_t i = 1; i < n; i++)
 					{
@@ -665,7 +698,7 @@ void solve_slice_z_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 							(br_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, x, noarr::lit<0>, s)) =
 								(br_dens_l
 								 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, x, noarr::lit<0>, s))
-								+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, s))
+								+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
 									  * (br_dens_l
 										 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i - 1, x, noarr::lit<0>,
 																				  s));
@@ -676,7 +709,7 @@ void solve_slice_z_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 						(br_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, n - 1, x, noarr::lit<0>, s)) =
 							(br_dens_l
 							 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, n - 1, x, noarr::lit<0>, s))
-							* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, s));
+							* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
 					}
 					for (index_t i = n - 2; i >= 0; i--)
 					{
@@ -685,11 +718,11 @@ void solve_slice_z_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 							(br_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, x, noarr::lit<0>, s)) =
 								((br_dens_l
 								  | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, x, noarr::lit<0>, s))
-								 + c_[s]
+								 + c_[tile_offset + s]
 									   * (br_dens_l
 										  | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i + 1, x,
 																				   noarr::lit<0>, s)))
-								* (diag_l | noarr::get_at<'i', 'c'>(b, i, s));
+								* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
 						}
 					}
 				}
@@ -708,6 +741,8 @@ void solve_slice_z_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 
 				for (index_t S = 0; S < S_len; S++)
 				{
+					const index_t tile_offset = S * tile_size;
+
 					for (index_t i = 1; i < n; i++)
 					{
 						for (index_t s = 0; s < s_len; s++)
@@ -715,7 +750,7 @@ void solve_slice_z_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 							(rb_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, noarr::lit<0>, S, s)) =
 								(rb_dens_l
 								 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, noarr::lit<0>, S, s))
-								+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, s))
+								+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
 									  * (rb_dens_l
 										 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i - 1, noarr::lit<0>, S,
 																				  s));
@@ -726,7 +761,7 @@ void solve_slice_z_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 						(rb_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, n - 1, noarr::lit<0>, S, s)) =
 							(rb_dens_l
 							 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, n - 1, noarr::lit<0>, S, s))
-							* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, s));
+							* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
 					}
 					for (index_t i = n - 2; i >= 0; i--)
 					{
@@ -735,11 +770,11 @@ void solve_slice_z_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 							(rb_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, noarr::lit<0>, S, s)) =
 								((rb_dens_l
 								  | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, noarr::lit<0>, S, s))
-								 + c_[s]
+								 + c_[tile_offset + s]
 									   * (rb_dens_l
 										  | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i + 1, noarr::lit<0>,
 																				   S, s)))
-								* (diag_l | noarr::get_at<'i', 'c'>(b, i, s));
+								* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
 						}
 					}
 				}
@@ -749,6 +784,8 @@ void solve_slice_z_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 			{
 				auto rr_dens_l = r_dens_l ^ noarr::fix<'p'>(noarr::lit<1>);
 				const index_t s_len = rr_dens_l | noarr::get_length<'s'>();
+				const index_t tile_offset =
+					((r_dens_l ^ noarr::fix<'p'>(noarr::lit<0>)) | noarr::get_length<'S'>()) * tile_size;
 
 				for (index_t i = 1; i < n; i++)
 				{
@@ -758,7 +795,7 @@ void solve_slice_z_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 						 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, noarr::lit<0>, noarr::lit<0>, s)) =
 							(rr_dens_l
 							 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, noarr::lit<0>, noarr::lit<0>, s))
-							+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, s))
+							+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
 								  * (rr_dens_l
 									 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i - 1, noarr::lit<0>,
 																			  noarr::lit<0>, s));
@@ -770,7 +807,7 @@ void solve_slice_z_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 					 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, n - 1, noarr::lit<0>, noarr::lit<0>, s)) =
 						(rr_dens_l
 						 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, n - 1, noarr::lit<0>, noarr::lit<0>, s))
-						* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, s));
+						* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
 				}
 				for (index_t i = n - 2; i >= 0; i--)
 				{
@@ -781,11 +818,11 @@ void solve_slice_z_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 							((rr_dens_l
 							  | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, noarr::lit<0>, noarr::lit<0>,
 																	   s))
-							 + c_[s]
+							 + c_[tile_offset + s]
 								   * (rr_dens_l
 									  | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i + 1, noarr::lit<0>,
 																			   noarr::lit<0>, s)))
-							* (diag_l | noarr::get_at<'i', 'c'>(b, i, s));
+							* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
 					}
 				}
 			}
@@ -835,7 +872,7 @@ void diffusion_solver::solve()
 #pragma omp barrier
 			solve_slice_z_3d<sindex_t>(this->substrates_.get(), bz_.get(), cz_.get(), ez_.get(),
 									   get_substrates_layout<3>(),
-									   get_diagonal_layout_c(problem, problem.ny, (index_t)substrate_copies_),
+									   get_diagonal_layout_c(problem, problem.nz, (index_t)substrate_copies_),
 									   substrate_copies_, xs_tile_size_);
 #pragma omp barrier
 		}
