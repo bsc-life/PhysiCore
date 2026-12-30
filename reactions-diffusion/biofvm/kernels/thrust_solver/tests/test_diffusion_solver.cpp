@@ -74,7 +74,7 @@ TEST(PREPEND_TEST_NAME(ThrustDiffusionSolverTest), Uniform1D)
 	diffusion_solver s;
 	data_manager mgr;
 
-	s.initialize(*m, 1);
+	s.initialize(*m);
 	mgr.initialize(*m, s);
 
 	s.solve();
@@ -100,7 +100,7 @@ TEST(PREPEND_TEST_NAME(ThrustDiffusionSolverTest), Uniform2D)
 	diffusion_solver s;
 	data_manager mgr;
 
-	s.initialize(*m, 1);
+	s.initialize(*m);
 	mgr.initialize(*m, s);
 
 	s.solve();
@@ -126,7 +126,7 @@ TEST(PREPEND_TEST_NAME(ThrustDiffusionSolverTest), Uniform3D)
 	diffusion_solver s;
 	data_manager mgr;
 
-	s.initialize(*m, 1);
+	s.initialize(*m);
 	mgr.initialize(*m, s);
 
 	s.solve();
@@ -152,7 +152,7 @@ TEST(PREPEND_TEST_NAME(ThrustDiffusionSolverTest), Random1D)
 	diffusion_solver s;
 	data_manager mgr;
 
-	s.initialize(*m, 1);
+	s.initialize(*m);
 	mgr.initialize(*m, s);
 
 	auto dens_l = s.get_substrates_layout<1>();
@@ -192,7 +192,7 @@ TEST(PREPEND_TEST_NAME(ThrustDiffusionSolverTest), Random2D)
 	diffusion_solver s;
 	data_manager mgr;
 
-	s.initialize(*m, 1);
+	s.initialize(*m);
 	mgr.initialize(*m, s);
 
 	auto dens_l = s.get_substrates_layout<2>();
@@ -235,7 +235,7 @@ TEST(PREPEND_TEST_NAME(ThrustDiffusionSolverTest), Random3D)
 	diffusion_solver s;
 	data_manager mgr;
 
-	s.initialize(*m, 1);
+	s.initialize(*m);
 	mgr.initialize(*m, s);
 
 	auto dens_l = s.get_substrates_layout<3>();

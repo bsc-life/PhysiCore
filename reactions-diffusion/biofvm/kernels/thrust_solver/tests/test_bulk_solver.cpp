@@ -81,7 +81,7 @@ TEST(PREPEND_TEST_NAME(ThrustBulkSolverTest), SimulateBulkSource)
 	bulk_solver s;
 	data_manager mgr;
 
-	d_s.initialize(*m, 1);
+	d_s.initialize(*m);
 	s.initialize(thrust::device_new<test_functor>());
 	mgr.initialize(*m, d_s);
 

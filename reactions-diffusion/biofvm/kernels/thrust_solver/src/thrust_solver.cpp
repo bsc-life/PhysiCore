@@ -8,7 +8,7 @@ using namespace physicore::reactions_diffusion::biofvm::kernels::PHYSICORE_THRUS
 
 void thrust_solver::initialize(biofvm::microenvironment& m)
 {
-	d_solver.initialize(m, 1);
+	d_solver.initialize(m);
 
 	dir_solver.initialize(m);
 

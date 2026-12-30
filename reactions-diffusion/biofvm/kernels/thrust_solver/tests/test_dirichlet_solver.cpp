@@ -102,7 +102,7 @@ TEST(PREPEND_TEST_NAME(ThrustDirichletSolverTest), Interior1D)
 	dirichlet_solver s;
 	data_manager mgr;
 
-	d_s.initialize(*m, 1);
+	d_s.initialize(*m);
 	s.initialize(*m);
 	mgr.initialize(*m, d_s);
 	s.solve(*m, d_s);
@@ -135,7 +135,7 @@ TEST(PREPEND_TEST_NAME(ThrustDirichletSolverTest), Interior2D)
 	dirichlet_solver s;
 	data_manager mgr;
 
-	d_s.initialize(*m, 1);
+	d_s.initialize(*m);
 	s.initialize(*m);
 	mgr.initialize(*m, d_s);
 	s.solve(*m, d_s);
@@ -176,7 +176,7 @@ TEST(PREPEND_TEST_NAME(ThrustDirichletSolverTest), Interior3D)
 	dirichlet_solver s;
 	data_manager mgr;
 
-	d_s.initialize(*m, 1);
+	d_s.initialize(*m);
 	s.initialize(*m);
 	mgr.initialize(*m, d_s);
 	s.solve(*m, d_s);
@@ -223,7 +223,7 @@ TEST(PREPEND_TEST_NAME(ThrustDirichletSolverTest), Boundary1D)
 	dirichlet_solver s;
 	data_manager mgr;
 
-	d_s.initialize(*m, 1);
+	d_s.initialize(*m);
 	s.initialize(*m);
 	mgr.initialize(*m, d_s);
 	s.solve(*m, d_s);
@@ -260,7 +260,7 @@ TEST(PREPEND_TEST_NAME(ThrustDirichletSolverTest), Boundary2D)
 	dirichlet_solver s;
 	data_manager mgr;
 
-	d_s.initialize(*m, 1);
+	d_s.initialize(*m);
 	s.initialize(*m);
 	mgr.initialize(*m, d_s);
 	s.solve(*m, d_s);
@@ -319,7 +319,7 @@ TEST(PREPEND_TEST_NAME(ThrustDirichletSolverTest), Boundary3D)
 	dirichlet_solver s;
 	data_manager mgr;
 
-	d_s.initialize(*m, 1);
+	d_s.initialize(*m);
 	s.initialize(*m);
 	mgr.initialize(*m, d_s);
 	s.solve(*m, d_s);

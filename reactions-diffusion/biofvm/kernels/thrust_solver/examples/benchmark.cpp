@@ -141,7 +141,7 @@ int main()
 
 	b_solver.initialize(thrust::device_new<bench_functor>());
 	c_solver.initialize(m);
-	d_solver.initialize(m, 1);
+	d_solver.initialize(m);
 	dir_solver.initialize(m);
 	mgr.initialize(m, d_solver);
 	mgr.transfer_to_device();
