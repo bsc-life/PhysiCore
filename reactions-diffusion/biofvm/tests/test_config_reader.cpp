@@ -575,7 +575,7 @@ std::string make_domain(const std::string& x_min, const std::string& z_min, cons
 // A variable with only the xmin boundary value enabled
 std::string make_variable(const std::string& name, const std::string& id, const std::string& condition_enabled)
 {
-	return "<variable name=\"" + name + "\" units=\"mmHg\" ID=\"" + id + R"(">
+	return "<variable name=\"" + name + R"(" units="mmHg" ID=")" + id + R"(">
 			<physical_parameter_set>
 				<diffusion_coefficient units="micron^2/min">1000.0</diffusion_coefficient>
 				<decay_rate units="1/min">0.1</decay_rate>
