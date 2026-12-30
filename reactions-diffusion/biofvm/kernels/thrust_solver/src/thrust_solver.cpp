@@ -21,14 +21,24 @@ void thrust_solver::solve(biofvm::microenvironment& m, index_t iterations)
 {
 	for (index_t it = 0; it < iterations; it++)
 	{
-		d_solver.solve();
+		simulate_diffusion_decay(m);
 
-		dir_solver.solve(m, d_solver);
-
-		b_solver.solve(m, d_solver);
-
-		c_solver.simulate_secretion_and_uptake(m, d_solver, mgr, recompute_cells);
+		simulate_secretion_and_uptake(m);
 	}
+}
+
+void thrust_solver::simulate_diffusion_decay(biofvm::microenvironment& m)
+{
+	d_solver.solve();
+
+	dir_solver.solve(m, d_solver);
+
+	b_solver.solve(m, d_solver);
+}
+
+void thrust_solver::simulate_secretion_and_uptake(biofvm::microenvironment& m)
+{
+	c_solver.simulate_secretion_and_uptake(m, d_solver, mgr, recompute_cells);
 
 	recompute_cells = false;
 }

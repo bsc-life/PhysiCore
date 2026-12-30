@@ -1,5 +1,6 @@
 #include <biofvm/agent_data.h>
 #include <biofvm/microenvironment.h>
+#include <biofvm/microenvironment_builder.h>
 #include <common/generic_agent_solver.h>
 #include <gtest/gtest.h>
 #include <noarr/structures/interop/bag.hpp>
@@ -765,4 +766,113 @@ TEST(CellSolverTest, InactiveAgentReactivation)
 
 	EXPECT_NEAR((densities.at<'x', 's'>(0, 0)), 47.636364, 1e-4);
 	EXPECT_NEAR((densities.at<'x', 's'>(0, 1)), 1.001, 1e-6);
+}
+
+namespace {
+std::unique_ptr<microenvironment> timestep_parts_microenv()
+{
+	microenvironment_builder builder;
+	builder.set_time_step(0.01);
+	builder.add_density("A", "", 4, 5, 1);
+	builder.add_density("B", "", 2, 3, 1);
+	builder.resize(1, { 0, 0, 0 }, { 60, 20, 20 }, { 20, 20, 20 });
+	builder.do_compute_internalized_substrates();
+
+	auto m = builder.build();
+
+	set_default_agent_values(m->agents->create(), 0, 1000, { 10, 0, 0 }, 1);
+	set_default_agent_values(m->agents->create(), 400, 1000, { 30, 0, 0 }, 1);
+
+	m->solver->initialize(*m);
+
+	return m;
+}
+
+void expect_same_state(microenvironment& actual, microenvironment& expected)
+{
+	for (index_t s = 0; s < expected.substrates_count; s++)
+	{
+		for (index_t x = 0; x < expected.mesh.grid_shape[0]; x++)
+			EXPECT_DOUBLE_EQ(actual.solver->get_substrate_density(s, x, 0, 0),
+							 expected.solver->get_substrate_density(s, x, 0, 0));
+
+		for (index_t i = 0; i < expected.agents->size(); i++)
+			EXPECT_DOUBLE_EQ(actual.agents->get_agent_at(i)->internalized_substrates()[s],
+							 expected.agents->get_agent_at(i)->internalized_substrates()[s]);
+	}
+}
+} // namespace
+
+TEST(TimestepPartsTest, SecretionAndUptakeRunsAlone)
+{
+	auto m = timestep_parts_microenv();
+
+	m->solver->transfer_to_device(*m);
+	m->simulate_secretion_and_uptake();
+	m->solver->transfer_to_host(*m);
+
+	// Occupied voxels are updated
+	EXPECT_NEAR(m->solver->get_substrate_density(0, 0, 0, 0), 28, 1e-6);
+	EXPECT_NEAR(m->solver->get_substrate_density(1, 0, 0, 0), 1.0005, 1e-6);
+	EXPECT_NEAR(m->solver->get_substrate_density(0, 1, 0, 0), 184.63158, 1e-5);
+	EXPECT_NEAR(m->solver->get_substrate_density(1, 1, 0, 0), 1.001, 1e-6);
+	EXPECT_NEAR(m->agents->get_agent_at(0)->internalized_substrates()[0], -216000, 1e-6);
+
+	// The voxel without an agent neither decays nor receives anything from its neighbor
+	EXPECT_DOUBLE_EQ(m->solver->get_substrate_density(0, 2, 0, 0), 1);
+	EXPECT_DOUBLE_EQ(m->solver->get_substrate_density(1, 2, 0, 0), 1);
+}
+
+TEST(TimestepPartsTest, DiffusionDecayDoesNotInvolveAgents)
+{
+	auto m = timestep_parts_microenv();
+
+	m->solver->transfer_to_device(*m);
+	m->simulate_diffusion_decay();
+	m->solver->transfer_to_host(*m);
+
+	// Uniform densities only decay
+	for (index_t x = 0; x < 3; x++)
+	{
+		EXPECT_NEAR(m->solver->get_substrate_density(0, x, 0, 0), 1 / (1 + 0.01 * 5), 1e-6);
+		EXPECT_NEAR(m->solver->get_substrate_density(1, x, 0, 0), 1 / (1 + 0.01 * 3), 1e-6);
+	}
+
+	for (index_t i = 0; i < 2; i++)
+		for (index_t s = 0; s < 2; s++)
+			EXPECT_DOUBLE_EQ(m->agents->get_agent_at(i)->internalized_substrates()[s], 0);
+}
+
+TEST(TimestepPartsTest, PartsMatchFullTimestep)
+{
+	auto full = timestep_parts_microenv();
+	auto parts = timestep_parts_microenv();
+
+	auto run = [&](index_t steps) {
+		full->solver->transfer_to_device(*full);
+		parts->solver->transfer_to_device(*parts);
+		full->solver->solve(*full, steps);
+		for (index_t i = 0; i < steps; i++)
+		{
+			parts->simulate_diffusion_decay();
+			parts->simulate_secretion_and_uptake();
+		}
+		full->solver->transfer_to_host(*full);
+		parts->solver->transfer_to_host(*parts);
+	};
+
+	run(3);
+	expect_same_state(*parts, *full);
+
+	// Moving and adding agents has to be picked up by the secretion even though the diffusion runs first
+	for (auto* m : { full.get(), parts.get() })
+	{
+		m->agents->get_agent_at(0)->position()[0] = 50;
+		set_default_agent_values(m->agents->create(), 800, 1000, { 10, 0, 0 }, 1);
+		m->solver->recompute_positional_data(*m);
+	}
+
+	run(3);
+	expect_same_state(*parts, *full);
+	EXPECT_NE(parts->agents->get_agent_at(2)->internalized_substrates()[0], 0);
 }

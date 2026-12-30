@@ -86,6 +86,10 @@ std::unique_ptr<microenvironment> microenvironment::create_from_config(const std
 
 void microenvironment::run_single_timestep() { solver->solve(*this, 1); }
 
+void microenvironment::simulate_diffusion_decay() { solver->simulate_diffusion_decay(*this); }
+
+void microenvironment::simulate_secretion_and_uptake() { solver->simulate_secretion_and_uptake(*this); }
+
 void microenvironment::release_internalized_substrates(index_t agent_index)
 {
 	solver->release_internalized_substrates(*this, agent_index);

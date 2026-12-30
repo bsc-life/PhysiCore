@@ -33,6 +33,10 @@ public:
 	void run_single_timestep() override;
 	void serialize_state(real_t current_time) override;
 
+	// The two parts of run_single_timestep, to be used instead of it when they need to be scheduled separately
+	void simulate_diffusion_decay();
+	void simulate_secretion_and_uptake();
+
 	void release_internalized_substrates(index_t agent_index);
 
 	real_t get_substrate_density(index_t s, std::span<const real_t> position) const override;
