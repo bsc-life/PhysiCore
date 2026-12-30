@@ -1,5 +1,8 @@
+#include <array>
 #include <filesystem>
 #include <fstream>
+#include <stdexcept>
+#include <string>
 
 #include <gtest/gtest.h>
 
@@ -531,6 +534,134 @@ TEST(ConfigReaderErrorTest, NoDirichletOptionsUsesDefaults)
 	EXPECT_FALSE(glucose.boundary_conditions.maxs_conditions[2]);
 
 	std::filesystem::remove(temp_file);
+}
+
+namespace {
+// Tests can run in parallel, so each of them needs its own file.
+std::filesystem::path get_test_config_path()
+{
+	return std::string(::testing::UnitTest::GetInstance()->current_test_info()->name()) + ".xml";
+}
+
+void write_config(const std::filesystem::path& file, const std::string& domain, const std::string& variables)
+{
+	std::ofstream ofs(file);
+	ofs << R"(<?xml version="1.0"?>
+<PhysiCell_settings>
+	<domain>)"
+		<< domain << R"(</domain>
+	<overall>
+		<max_time units="min">100</max_time>
+		<time_units>min</time_units>
+		<space_units>micron</space_units>
+		<dt_diffusion units="min">0.01</dt_diffusion>
+		<dt_mechanics units="min">0.1</dt_mechanics>
+		<dt_phenotype units="min">6</dt_phenotype>
+	</overall>
+	<microenvironment_setup>)"
+		<< variables << R"(
+	</microenvironment_setup>
+</PhysiCell_settings>
+)";
+}
+
+std::string make_domain(const std::string& x_min, const std::string& z_min, const std::string& dx,
+						const std::string& use_2D)
+{
+	return "<x_min>" + x_min + "</x_min><x_max>100</x_max><y_min>-100</y_min><y_max>100</y_max><z_min>" + z_min
+		   + "</z_min><z_max>100</z_max><dx>" + dx + "</dx><dy>10</dy><dz>10</dz><use_2D>" + use_2D + "</use_2D>";
+}
+
+// A variable with only the xmin boundary value enabled
+std::string make_variable(const std::string& name, const std::string& id, const std::string& condition_enabled)
+{
+	return "<variable name=\"" + name + "\" units=\"mmHg\" ID=\"" + id + R"(">
+			<physical_parameter_set>
+				<diffusion_coefficient units="micron^2/min">1000.0</diffusion_coefficient>
+				<decay_rate units="1/min">0.1</decay_rate>
+			</physical_parameter_set>
+			<initial_condition units="mmHg">38.0</initial_condition>
+			<Dirichlet_boundary_condition units="mmHg" enabled=")"
+		   + condition_enabled + R"(">38.0</Dirichlet_boundary_condition>
+			<Dirichlet_options>
+				<boundary_value ID="xmin" enabled="True">10.0</boundary_value>
+				<boundary_value ID="xmax" enabled="False">10.0</boundary_value>
+				<boundary_value ID="ymin" enabled="False">10.0</boundary_value>
+				<boundary_value ID="ymax" enabled="False">10.0</boundary_value>
+				<boundary_value ID="zmin" enabled="False">10.0</boundary_value>
+				<boundary_value ID="zmax" enabled="False">10.0</boundary_value>
+			</Dirichlet_options>
+		</variable>)";
+}
+
+physicell_config parse_variables(const std::string& variables)
+{
+	const std::filesystem::path temp_file = get_test_config_path();
+	write_config(temp_file, make_domain("-100", "-100", "10", "false"), variables);
+
+	physicell_config config = parse_physicell_config(temp_file);
+
+	std::filesystem::remove(temp_file);
+	return config;
+}
+
+// Returns the message of the error thrown by create_from_config, or an empty string
+std::string get_creation_error(const std::string& domain)
+{
+	const std::filesystem::path temp_file = get_test_config_path();
+	write_config(temp_file, domain, make_variable("oxygen", "0", "True"));
+
+	std::string error;
+	try
+	{
+		microenvironment::create_from_config(temp_file);
+	}
+	catch (const std::runtime_error& e)
+	{
+		error = e.what();
+	}
+
+	std::filesystem::remove(temp_file);
+	return error;
+}
+} // namespace
+
+TEST(ConfigReaderDirichletTest, DisabledConditionsOverrideOptions)
+{
+	const auto config = parse_variables(make_variable("oxygen", "0", "False") + make_variable("glucose", "1", "False"));
+
+	for (const auto& variable : config.microenvironment.variables)
+	{
+		EXPECT_EQ(variable.boundary_conditions.mins_conditions, (std::array<bool, 3> { false, false, false }));
+		EXPECT_EQ(variable.boundary_conditions.maxs_conditions, (std::array<bool, 3> { false, false, false }));
+	}
+}
+
+TEST(ConfigReaderDirichletTest, OneEnabledConditionAppliesOptionsOfAllVariables)
+{
+	const auto config = parse_variables(make_variable("oxygen", "0", "False") + make_variable("glucose", "1", "True"));
+
+	for (const auto& variable : config.microenvironment.variables)
+	{
+		EXPECT_EQ(variable.boundary_conditions.mins_conditions, (std::array<bool, 3> { true, false, false }));
+		EXPECT_EQ(variable.boundary_conditions.maxs_conditions, (std::array<bool, 3> { false, false, false }));
+		EXPECT_EQ(variable.boundary_conditions.mins_values[0], 10.0);
+	}
+}
+
+TEST(CreateFromConfigTest, FractionalDomainThrowsException)
+{
+	EXPECT_EQ(get_creation_error(make_domain("-100", "-100", "10", "false")), "");
+	EXPECT_EQ(get_creation_error(make_domain("-100.0", "-100", "10.0", "false")), "");
+
+	EXPECT_NE(get_creation_error(make_domain("-100", "-100", "12.5", "false")).find("<dx>"), std::string::npos);
+	EXPECT_NE(get_creation_error(make_domain("-100.5", "-100", "10", "false")).find("<x_min>"), std::string::npos);
+	EXPECT_NE(get_creation_error(make_domain("-100", "-7.5", "10", "false")).find("<z_min>"), std::string::npos);
+}
+
+TEST(CreateFromConfigTest, FractionalZBoundsAreIgnoredIn2D)
+{
+	EXPECT_EQ(get_creation_error(make_domain("-100", "-7.5", "10", "true")), "");
 }
 
 TEST(ConfigReaderSolverTest, SolverConfigParsed)
