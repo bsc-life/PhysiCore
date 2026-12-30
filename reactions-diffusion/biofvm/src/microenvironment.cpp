@@ -1,6 +1,9 @@
 #include "microenvironment.h"
 
 #include <algorithm>
+#include <cmath>
+#include <stdexcept>
+#include <string>
 
 #include <common/base_agent_data.h>
 
@@ -10,6 +13,19 @@
 
 using namespace physicore;
 using namespace physicore::reactions_diffusion::biofvm;
+
+namespace {
+// The mesh stores only integers, so a fractional value would be silently truncated.
+template <typename integer_t>
+integer_t to_mesh_integer(real_t value, const std::string& tag_name)
+{
+	if (value != std::trunc(value))
+	{
+		throw std::runtime_error("<" + tag_name + "> must be an integer, but it is " + std::to_string(value));
+	}
+	return static_cast<integer_t>(value);
+}
+} // namespace
 
 microenvironment::microenvironment(const cartesian_mesh& mesh, index_t substrates_count, real_t timestep)
 	: diffusion_timestep(timestep), mesh(mesh), substrates_count(substrates_count)
@@ -38,21 +54,25 @@ std::unique_ptr<microenvironment> microenvironment::create_from_config(const std
 	const auto& domain = config.domain;
 	const index_t dims = domain.use_2D ? 2 : 3;
 
-	const std::array<sindex_t, 3> bounding_box_mins = { static_cast<sindex_t>(domain.x_min),
-														static_cast<sindex_t>(domain.y_min),
-														static_cast<sindex_t>(domain.z_min) };
+	// The z bounds are not used in 2D
+	const std::array<sindex_t, 3> bounding_box_mins = {
+		to_mesh_integer<sindex_t>(domain.x_min, "x_min"), to_mesh_integer<sindex_t>(domain.y_min, "y_min"),
+		domain.use_2D ? static_cast<sindex_t>(domain.z_min) : to_mesh_integer<sindex_t>(domain.z_min, "z_min")
+	};
 
-	const std::array<sindex_t, 3> bounding_box_maxs = { static_cast<sindex_t>(domain.x_max),
-														static_cast<sindex_t>(domain.y_max),
-														static_cast<sindex_t>(domain.z_max) };
+	const std::array<sindex_t, 3> bounding_box_maxs = {
+		to_mesh_integer<sindex_t>(domain.x_max, "x_max"), to_mesh_integer<sindex_t>(domain.y_max, "y_max"),
+		domain.use_2D ? static_cast<sindex_t>(domain.z_max) : to_mesh_integer<sindex_t>(domain.z_max, "z_max")
+	};
 
 	if (domain.dx <= 0 || domain.dy <= 0 || (!domain.use_2D && domain.dz <= 0))
 	{
 		throw std::runtime_error("Voxel dimensions must be positive");
 	}
 
-	const std::array<index_t, 3> voxel_shape = { static_cast<index_t>(domain.dx), static_cast<index_t>(domain.dy),
-												 static_cast<index_t>(domain.dz) };
+	const std::array<index_t, 3> voxel_shape = { to_mesh_integer<index_t>(domain.dx, "dx"),
+												 to_mesh_integer<index_t>(domain.dy, "dy"),
+												 to_mesh_integer<index_t>(domain.dz, "dz") };
 
 	builder.resize(dims, bounding_box_mins, bounding_box_maxs, voxel_shape);
 

@@ -161,6 +161,25 @@ variable_config parse_variable(const pugi::xml_node& variable_node)
 	return config;
 }
 
+// PhysiCell applies Dirichlet conditions only if at least one variable enables its <Dirichlet_boundary_condition>.
+// Otherwise it ignores <Dirichlet_options> of all variables. Files without any <Dirichlet_boundary_condition> are
+// controlled by <Dirichlet_options> alone.
+bool are_dirichlet_conditions_enabled(const pugi::xml_node& microenv_node)
+{
+	bool condition_found = false;
+
+	for (const pugi::xml_node variable_node : microenv_node.children("variable"))
+	{
+		const pugi::xml_node condition_node = variable_node.child("Dirichlet_boundary_condition");
+		if (condition_node.attribute("enabled").as_bool())
+			return true;
+		if (condition_node)
+			condition_found = true;
+	}
+
+	return !condition_found;
+}
+
 // Parse <microenvironment_setup> tag
 microenvironment_config parse_microenvironment(const pugi::xml_node& microenv_node)
 {
@@ -176,6 +195,15 @@ microenvironment_config parse_microenvironment(const pugi::xml_node& microenv_no
 	if (config.variables.empty())
 	{
 		throw std::runtime_error("No <variable> tags found in <microenvironment_setup>");
+	}
+
+	if (!are_dirichlet_conditions_enabled(microenv_node))
+	{
+		for (auto& variable : config.variables)
+		{
+			variable.boundary_conditions.mins_conditions.fill(false);
+			variable.boundary_conditions.maxs_conditions.fill(false);
+		}
 	}
 
 	// Parse options
