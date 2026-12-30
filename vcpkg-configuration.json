@@ -1,16 +1,4 @@
 {
-  "default-registry": {
-    "kind": "git",
-    "baseline": "27c5bb0a5135fc82649f2634cf0488342fd3b058",
-    "repository": "https://github.com/microsoft/vcpkg"
-  },
-  "registries": [
-    {
-      "kind": "artifact",
-      "location": "https://github.com/microsoft/vcpkg-ce-catalog/archive/refs/heads/main.zip",
-      "name": "microsoft"
-    }
-  ],
   "overlay-ports": [
     "ports-overlays"
   ],
