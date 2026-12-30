@@ -80,6 +80,12 @@ struct state_properties
 struct PHYSICELL_EXPORT mechanical_agent_data
 {
 public:
+	mechanical_agent_data(const mechanical_agent_data&) = delete;
+	mechanical_agent_data(mechanical_agent_data&&) = delete;
+	mechanical_agent_data& operator=(const mechanical_agent_data&) = delete;
+	mechanical_agent_data& operator=(mechanical_agent_data&&) = delete;
+	~mechanical_agent_data() = default;
+
 	physicore::base_agent_data_generic_storage<std::vector>& base_data;
 
 	// Metadata
