@@ -13,54 +13,16 @@
 using namespace physicore;
 using namespace physicore::reactions_diffusion::biofvm::kernels::PHYSICORE_THRUST_SOLVER_NAMESPACE;
 
-namespace {
-
-index_t lcm(index_t a, index_t b)
-{
-	const index_t high = std::max(a, b);
-	const index_t low = std::min(a, b);
-
-	index_t ret = high;
-
-	while (ret % low != 0)
-		ret += high;
-
-	return ret;
-}
-
-} // anonymous namespace
-
 void diffusion_solver::initialize(microenvironment& m)
-{
-	// Here we try to find the least common multiple of substrates size in bits and size of a vector register (we assume
-	// 512 bits). Thanks to this factor, we can reorganize loops in diffusion so they are automatically vectorized.
-	// Finding least common multiple is the most optimal, as the loop has no remainder wrt vector registers.
-	// But we want to limit it - when substrates size is much higher than 512 bits, multiplying it will not benefit much
-
-	const index_t register_size = 512;
-	const index_t substrates_size = m.substrates_count * sizeof(real_t) * 8;
-	index_t multiple = lcm(substrates_size, register_size);
-
-	while (multiple > 10 * register_size && multiple > substrates_size)
-		multiple -= substrates_size;
-
-	initialize(m, multiple / substrates_size);
-}
-
-void diffusion_solver::initialize(microenvironment& m, index_t substrate_factor)
 {
 	deinitialize();
 
-	substrate_factor_ = substrate_factor;
-
 	if (m.mesh.dims >= 1)
-		precompute_values(bx_, cx_, ex_, m.mesh.voxel_shape[0], m.mesh.dims, m.mesh.grid_shape[0], m, 1);
+		precompute_values(bx_, cx_, ex_, m.mesh.voxel_shape[0], m.mesh.dims, m.mesh.grid_shape[0], m);
 	if (m.mesh.dims >= 2)
-		precompute_values(by_, cy_, ey_, m.mesh.voxel_shape[1], m.mesh.dims, m.mesh.grid_shape[1], m,
-						  substrate_factor_);
+		precompute_values(by_, cy_, ey_, m.mesh.voxel_shape[1], m.mesh.dims, m.mesh.grid_shape[1], m);
 	if (m.mesh.dims >= 3)
-		precompute_values(bz_, cz_, ez_, m.mesh.voxel_shape[2], m.mesh.dims, m.mesh.grid_shape[2], m,
-						  substrate_factor_);
+		precompute_values(bz_, cz_, ez_, m.mesh.voxel_shape[2], m.mesh.dims, m.mesh.grid_shape[2], m);
 
 	ns_ = m.substrates_count;
 	nx_ = m.mesh.grid_shape[0];
@@ -84,82 +46,71 @@ void diffusion_solver::initialize(microenvironment& m, index_t substrate_factor)
 
 void diffusion_solver::precompute_values(thrust::device_ptr<real_t>& db, thrust::device_ptr<real_t>& dc,
 										 thrust::device_ptr<real_t>& de, index_t shape, index_t dims, index_t n,
-										 const microenvironment& m, index_t copies)
+										 const microenvironment& m)
 {
 	if (n == 1) // special case
 	{
-		auto b = std::make_unique<real_t[]>(m.substrates_count * copies);
+		auto b = std::make_unique<real_t[]>(m.substrates_count);
 
-		for (index_t x = 0; x < copies; x++)
-			for (index_t s = 0; s < m.substrates_count; s++)
-				b[x * m.substrates_count + s] = 1 / (1 + m.decay_rates[s] * m.diffusion_timestep / (real_t)dims);
+		for (index_t s = 0; s < m.substrates_count; s++)
+			b[s] = 1 / (1 + m.decay_rates[s] * m.diffusion_timestep / (real_t)dims);
 
-		db = thrust::device_new<real_t>(m.substrates_count * copies);
-		thrust::copy(b.get(), b.get() + m.substrates_count * copies, db);
+		db = thrust::device_new<real_t>(m.substrates_count);
+		thrust::copy(b.get(), b.get() + m.substrates_count, db);
 		return;
 	}
 
-	auto b = std::make_unique<real_t[]>(n * m.substrates_count * copies);
-	auto e = std::make_unique<real_t[]>((n - 1) * m.substrates_count * copies);
-	auto c = std::make_unique<real_t[]>(m.substrates_count * copies);
+	auto b = std::make_unique<real_t[]>(n * m.substrates_count);
+	auto e = std::make_unique<real_t[]>((n - 1) * m.substrates_count);
+	auto c = std::make_unique<real_t[]>(m.substrates_count);
 
-	auto layout = noarr::scalar<real_t>() ^ noarr::vector<'s'>() ^ noarr::vector<'x'>() ^ noarr::vector<'i'>()
-				  ^ noarr::set_length<'i'>(n) ^ noarr::set_length<'x'>(copies)
+	auto layout = noarr::scalar<real_t>() ^ noarr::vector<'s'>() ^ noarr::vector<'i'>() ^ noarr::set_length<'i'>(n)
 				  ^ noarr::set_length<'s'>(m.substrates_count);
 
 	auto b_diag = noarr::make_bag(layout, b.get());
 	auto e_diag = noarr::make_bag(layout, e.get());
 
 	// compute c_i
-	for (index_t x = 0; x < copies; x++)
-		for (index_t s = 0; s < m.substrates_count; s++)
-			c[x * m.substrates_count + s] =
-				-m.diffusion_timestep * m.diffusion_coefficients[s] / (real_t)(shape * shape);
+	for (index_t s = 0; s < m.substrates_count; s++)
+		c[s] = -m.diffusion_timestep * m.diffusion_coefficients[s] / (real_t)(shape * shape);
 
 	// compute b_i
 	{
 		for (index_t i = 0; i < n; i++)
-			for (index_t x = 0; x < copies; x++)
-				for (index_t s = 0; s < m.substrates_count; s++)
-				{
-					b_diag.at<'i', 'x', 's'>(i, x, s) =
-						1 + m.decay_rates[s] * m.diffusion_timestep / (real_t)dims
-						+ 2 * m.diffusion_timestep * m.diffusion_coefficients[s] / (real_t)(shape * shape);
+			for (index_t s = 0; s < m.substrates_count; s++)
+			{
+				b_diag.at<'i', 's'>(i, s) =
+					1 + m.decay_rates[s] * m.diffusion_timestep / (real_t)dims
+					+ 2 * m.diffusion_timestep * m.diffusion_coefficients[s] / (real_t)(shape * shape);
 
-					if (i == 0 || i == n - 1)
-						b_diag.at<'i', 'x', 's'>(i, x, s) -=
-							m.diffusion_timestep * m.diffusion_coefficients[s] / (real_t)(shape * shape);
-				}
+				if (i == 0 || i == n - 1)
+					b_diag.at<'i', 's'>(i, s) -=
+						m.diffusion_timestep * m.diffusion_coefficients[s] / (real_t)(shape * shape);
+			}
 	}
 
 	// compute b_i' and e_i
 	{
-		for (index_t x = 0; x < copies; x++)
-			for (index_t s = 0; s < m.substrates_count; s++)
-				b_diag.at<'i', 'x', 's'>(0, x, s) = 1 / b_diag.at<'i', 'x', 's'>(0, x, s);
+		for (index_t s = 0; s < m.substrates_count; s++)
+			b_diag.at<'i', 's'>(0, s) = 1 / b_diag.at<'i', 's'>(0, s);
 
 		for (index_t i = 1; i < n; i++)
-			for (index_t x = 0; x < copies; x++)
-				for (index_t s = 0; s < m.substrates_count; s++)
-				{
-					b_diag.at<'i', 'x', 's'>(i, x, s) =
-						1
-						/ (b_diag.at<'i', 'x', 's'>(i, x, s)
-						   - c[x * m.substrates_count + s] * c[x * m.substrates_count + s]
-								 * b_diag.at<'i', 'x', 's'>(i - 1, x, s));
+			for (index_t s = 0; s < m.substrates_count; s++)
+			{
+				b_diag.at<'i', 's'>(i, s) =
+					1 / (b_diag.at<'i', 's'>(i, s) - c[s] * c[s] * b_diag.at<'i', 's'>(i - 1, s));
 
-					e_diag.at<'i', 'x', 's'>(i - 1, x, s) =
-						c[x * m.substrates_count + s] * b_diag.at<'i', 'x', 's'>(i - 1, x, s);
-				}
+				e_diag.at<'i', 's'>(i - 1, s) = c[s] * b_diag.at<'i', 's'>(i - 1, s);
+			}
 	}
 
-	db = thrust::device_new<real_t>(n * m.substrates_count * copies);
-	de = thrust::device_new<real_t>((n - 1) * m.substrates_count * copies);
-	dc = thrust::device_new<real_t>(m.substrates_count * copies);
+	db = thrust::device_new<real_t>(n * m.substrates_count);
+	de = thrust::device_new<real_t>((n - 1) * m.substrates_count);
+	dc = thrust::device_new<real_t>(m.substrates_count);
 
-	thrust::copy(b.get(), b.get() + n * m.substrates_count * copies, db);
-	thrust::copy(e.get(), e.get() + (n - 1) * m.substrates_count * copies, de);
-	thrust::copy(c.get(), c.get() + m.substrates_count * copies, dc);
+	thrust::copy(b.get(), b.get() + n * m.substrates_count, db);
+	thrust::copy(e.get(), e.get() + (n - 1) * m.substrates_count, de);
+	thrust::copy(c.get(), c.get() + m.substrates_count, dc);
 }
 
 namespace {

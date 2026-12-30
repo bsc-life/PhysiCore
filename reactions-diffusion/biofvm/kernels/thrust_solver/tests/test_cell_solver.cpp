@@ -168,7 +168,7 @@ TEST_P(RecomputeTest, Simple1D)
 	cell_solver s;
 	data_manager mgr;
 
-	d_s.initialize(*m, 1);
+	d_s.initialize(*m);
 	s.initialize(*m);
 	mgr.initialize(*m, d_s);
 
@@ -257,7 +257,7 @@ TEST_P(RecomputeTest, Simple2D)
 	cell_solver s;
 	data_manager mgr;
 
-	d_s.initialize(*m, 1);
+	d_s.initialize(*m);
 	s.initialize(*m);
 	mgr.initialize(*m, d_s);
 
@@ -346,7 +346,7 @@ TEST_P(RecomputeTest, Simple3D)
 	cell_solver s;
 	data_manager mgr;
 
-	d_s.initialize(*m, 1);
+	d_s.initialize(*m);
 	s.initialize(*m);
 	mgr.initialize(*m, d_s);
 
@@ -450,7 +450,7 @@ TEST_P(RecomputeTest, Conflict)
 	cell_solver s;
 	data_manager mgr;
 
-	d_s.initialize(*m, 1);
+	d_s.initialize(*m);
 	s.initialize(*m);
 	mgr.initialize(*m, d_s);
 	mgr.transfer_to_device();
@@ -543,7 +543,7 @@ TEST_P(RecomputeTest, ConflictBig)
 	cell_solver s;
 	data_manager mgr;
 
-	d_s.initialize(*m, 1);
+	d_s.initialize(*m);
 	s.initialize(*m);
 	mgr.initialize(*m, d_s);
 	mgr.transfer_to_device();
@@ -636,7 +636,7 @@ TEST(PREPEND_TEST_NAME(ThrustCellSolverTest), InactiveAgentsSkipSecretion)
 	cell_solver s;
 	data_manager mgr;
 
-	d_s.initialize(*m, 1);
+	d_s.initialize(*m);
 	s.initialize(*m);
 	mgr.initialize(*m, d_s);
 	mgr.transfer_to_device();
@@ -703,7 +703,7 @@ TEST(PREPEND_TEST_NAME(ThrustCellSolverTest), AllInactiveAgentsNoSecretion)
 	cell_solver s;
 	data_manager mgr;
 
-	d_s.initialize(*m, 1);
+	d_s.initialize(*m);
 	s.initialize(*m);
 	mgr.initialize(*m, d_s);
 	mgr.transfer_to_device();
@@ -759,7 +759,7 @@ TEST(PREPEND_TEST_NAME(ThrustCellSolverTest), InactiveAgentReactivation)
 	cell_solver s;
 	data_manager mgr;
 
-	d_s.initialize(*m, 1);
+	d_s.initialize(*m);
 	s.initialize(*m);
 	mgr.initialize(*m, d_s);
 	mgr.transfer_to_device();

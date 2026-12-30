@@ -38,8 +38,6 @@ class diffusion_solver
 	thrust::device_ptr<real_t> by_, cy_, ey_;
 	thrust::device_ptr<real_t> bz_, cz_, ez_;
 
-	index_t substrate_factor_ = 0;
-
 	index_t ns_ = 0;
 	index_t nx_ = 0;
 	index_t ny_ = 0;
@@ -58,7 +56,7 @@ public:
 
 	static void precompute_values(thrust::device_ptr<real_t>& b, thrust::device_ptr<real_t>& c,
 								  thrust::device_ptr<real_t>& e, index_t shape, index_t dims, index_t n,
-								  const microenvironment& m, index_t copies);
+								  const microenvironment& m);
 
 	template <std::size_t dims = 3>
 	auto get_substrates_layout() const
@@ -74,7 +72,6 @@ public:
 	thrust::device_ptr<real_t> get_substrates_pointer();
 
 	void initialize(microenvironment& m);
-	void initialize(microenvironment& m, index_t substrate_factor);
 
 	void deinitialize();
 
