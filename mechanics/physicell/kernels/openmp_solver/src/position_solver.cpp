@@ -226,7 +226,7 @@ void update_motility_single(index_t i, real_t time_step, real_t* PHYSICORE_RESTR
 	{
 		std::array<real_t, dims> random_walk {};
 
-		position_helper<dims>::random_walk(restrict_to_2d, random_walk.data());
+		position_helper<dims>::random_walk(restrict_to_2d[i] != 0, random_walk.data());
 
 		if (update_migration_bias_direction_f[i])
 		{

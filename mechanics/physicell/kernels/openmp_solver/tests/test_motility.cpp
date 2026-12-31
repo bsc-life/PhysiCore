@@ -1,5 +1,7 @@
 #include <array>
+#include <cmath>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -253,6 +255,41 @@ TEST(UpdateMotilityTest, AdvancedChemotaxisNormalized3D)
 	EXPECT_DOUBLE_EQ(agent->motility_vector()[0], -2.6221695411266128);
 	EXPECT_DOUBLE_EQ(agent->motility_vector()[1], -2.2937832575232844);
 	EXPECT_DOUBLE_EQ(agent->motility_vector()[2], -1.9653969739199562);
+}
+
+TEST(UpdateMotilityTest, RandomWalk3DRespectsRestrictTo2DPerAgent)
+{
+	constexpr index_t agents_count = 32;
+	constexpr real_t speed = 4;
+
+	environment env({ 3, { 0, 0, 0 }, { 10, 10, 10 }, { 1, 1, 1 } }, 1, 1, 0.1);
+
+	std::vector<mechanical_agent_interface*> agents;
+	for (index_t i = 0; i < agents_count; ++i)
+	{
+		auto* agent = env.agents->create();
+		agent->restrict_to_2d() = static_cast<std::uint8_t>(i % 2);
+		agent->migration_speed() = speed;
+		agent->persistence_time() = 0; // new direction in every step
+		agent->migration_bias() = 0;   // random walk only
+		agent->is_motile() = 1;
+		agents.push_back(agent);
+	}
+
+	kernels::openmp_solver::position_solver solver;
+	solver.update_motility(env);
+
+	for (index_t i = 0; i < agents_count; ++i)
+	{
+		const auto motility = agents[i]->motility_vector();
+
+		if (i % 2 == 1)
+			EXPECT_EQ(motility[2], 0) << "restricted agent " << i;
+		else
+			EXPECT_NE(motility[2], 0) << "unrestricted agent " << i;
+
+		EXPECT_NEAR(std::hypot(motility[0], motility[1], motility[2]), speed, 1e-9) << "agent " << i;
+	}
 }
 
 INSTANTIATE_TEST_SUITE_P(Dimensions, UpdateMotilityTest, ::testing::Values(index_t(1), index_t(2), index_t(3)));
