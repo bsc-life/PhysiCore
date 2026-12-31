@@ -30,6 +30,16 @@ mechanical_agent_data& retrieve_environment_agent_data(environment& env)
 
 constexpr real_t kTolerance = static_cast<real_t>(1e-6);
 
+// 1 / (12 * (1 - sqrt(pi / (2 * sqrt(3))))^2), the pressure of a cell in a confluent hexagonal packing is 1
+constexpr real_t kSimplePressureCoefficient = static_cast<real_t>(36.64504274775163);
+
+// Pressure one agent gets from a single neighbor
+real_t pair_pressure(real_t distance, real_t repulsive_distance)
+{
+	const real_t overlap = std::max<real_t>(1 - distance / repulsive_distance, 0);
+	return overlap * overlap * kSimplePressureCoefficient;
+}
+
 kernels::openmp_solver::position_solver& position_solver_instance()
 {
 	static kernels::openmp_solver::position_solver solver;
@@ -259,6 +269,32 @@ TEST(UpdateCellForcesTest, OverlappingAgentsProduceFiniteVelocities)
 		EXPECT_TRUE(std::isfinite(v));
 	for (real_t const p : data.state_data.simple_pressure)
 		EXPECT_TRUE(std::isfinite(p));
+}
+
+// An immovable agent has many neighbors processed by other threads, each must be counted exactly once.
+TEST(UpdateCellForcesTest, ConcurrentPressureOnImmovableAgentIsNotLost)
+{
+	constexpr index_t movable_count = 20000;
+
+	environment env(make_mesh(2), 1, 1, 0.1);
+	add_agent(env, { 0, 0 }, 1, 0, 0); // immovable
+	for (index_t i = 0; i < movable_count; ++i)
+		add_agent(env, { 1, 0 });
+
+	auto& data = retrieve_environment_agent_data(env);
+	for (index_t i = 1; i <= movable_count; ++i)
+	{
+		data.state_data.neighbors[0].push_back(i);
+		data.state_data.neighbors[i] = { 0 };
+	}
+
+#pragma omp parallel num_threads(4)
+	position_solver_instance().update_cell_forces(env);
+
+	const real_t expected = static_cast<real_t>(movable_count) * pair_pressure(1, 2);
+	EXPECT_NEAR(data.state_data.simple_pressure[0], expected, expected * kTolerance);
+	for (index_t i = 1; i <= movable_count; ++i)
+		ASSERT_NEAR(data.state_data.simple_pressure[i], pair_pressure(1, 2), kTolerance);
 }
 
 TEST(UpdateCellForcesTest, AdhesionDependsOnAffinities)
@@ -629,6 +665,76 @@ TEST_P(SolvePairComplexTest, Complex)
 
 	for (index_t dim = 0; dim < dims; ++dim)
 		EXPECT_NEAR(data.velocity[2 * dims + dim], expected_velocities[2 * dims + dim], kTolerance);
+}
+
+TEST_P(SolvePairComplexTest, SimplePressureCountsEachNeighborOnce)
+{
+	environment env(make_mesh(GetParam()), 1, 1, 0.1);
+	add_agent(env, { 0 });
+	add_agent(env, { 1 });
+	add_agent(env, { 2.5 }); // overlaps only with agent 1
+
+	position_solver_instance().initialize(env);
+
+#pragma omp parallel
+	{
+		position_solver_instance().update_cell_neighbors(env);
+		position_solver_instance().update_cell_forces(env);
+	}
+
+	const auto& pressure = retrieve_environment_agent_data(env).state_data.simple_pressure;
+	EXPECT_NEAR(pressure[0], pair_pressure(1, 2), kTolerance);
+	EXPECT_NEAR(pressure[1], pair_pressure(1, 2) + pair_pressure(1.5, 2), kTolerance);
+	EXPECT_NEAR(pressure[2], pair_pressure(1.5, 2), kTolerance);
+}
+
+TEST_P(SolvePairComplexTest, ImmovableAgentGetsPressureButNoVelocity)
+{
+	const index_t dims = GetParam();
+	environment env(make_mesh(dims), 1, 1, 0.1);
+	add_agent(env, { 0 });
+	add_agent(env, { 1 }, 1, 0, 0); // immovable
+	add_agent(env, { 2.5 });
+
+	position_solver_instance().initialize(env);
+
+#pragma omp parallel
+	{
+		position_solver_instance().update_cell_neighbors(env);
+		position_solver_instance().update_cell_forces(env);
+	}
+
+	const auto& pressure = retrieve_environment_agent_data(env).state_data.simple_pressure;
+	EXPECT_NEAR(pressure[0], pair_pressure(1, 2), kTolerance);
+	EXPECT_NEAR(pressure[1], pair_pressure(1, 2) + pair_pressure(1.5, 2), kTolerance);
+	EXPECT_NEAR(pressure[2], pair_pressure(1.5, 2), kTolerance);
+
+	for (index_t dim = 0; dim < dims; ++dim)
+		EXPECT_DOUBLE_EQ(velocity_component(env, 1, dim), 0);
+}
+
+TEST_P(SolvePairComplexTest, ImmovableAgentsPressEachOther)
+{
+	const index_t dims = GetParam();
+	environment env(make_mesh(dims), 1, 1, 0.1);
+	add_agent(env, { 0 }, 1, 0, 0);
+	add_agent(env, { 1 }, 1, 0, 0);
+
+	position_solver_instance().initialize(env);
+
+#pragma omp parallel
+	{
+		position_solver_instance().update_cell_neighbors(env);
+		position_solver_instance().update_cell_forces(env);
+	}
+
+	const auto& data = retrieve_environment_agent_data(env);
+	for (index_t agent = 0; agent < 2; ++agent)
+	{
+		EXPECT_NEAR(data.state_data.simple_pressure[agent], pair_pressure(1, 2), kTolerance);
+		for (index_t dim = 0; dim < dims; ++dim)
+			EXPECT_DOUBLE_EQ(velocity_component(env, agent, dim), 0);
+	}
 }
 
 INSTANTIATE_TEST_SUITE_P(AllDims, SolvePairComplexTest, ::testing::Values<index_t>(1, 2, 3));

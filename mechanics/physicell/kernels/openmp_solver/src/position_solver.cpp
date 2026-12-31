@@ -29,7 +29,8 @@ void solve_pair(index_t lhs, index_t rhs, index_t cell_defs_count, real_t* PHYSI
 				const real_t* PHYSICORE_RESTRICT cell_cell_adhesion_strength,
 				const real_t* PHYSICORE_RESTRICT relative_maximum_adhesion_distance,
 				const real_t* PHYSICORE_RESTRICT cell_adhesion_affinity,
-				const index_t* PHYSICORE_RESTRICT cell_definition_index)
+				const index_t* PHYSICORE_RESTRICT cell_definition_index,
+				const std::uint8_t* PHYSICORE_RESTRICT is_movable)
 {
 	std::array<real_t, dims> position_difference {};
 
@@ -49,9 +50,12 @@ void solve_pair(index_t lhs, index_t rhs, index_t cell_defs_count, real_t* PHYSI
 
 		repulsion *= repulsion;
 
-		// update simple pressure
+		// update simple pressure; every agent accumulates only its own
 		simple_pressure[lhs] += repulsion * simple_pressure_coefficient;
-		simple_pressure[rhs] += repulsion * simple_pressure_coefficient;
+
+		// immovable agents feel pressure but no forces
+		if (is_movable[lhs] == 0)
+			return;
 
 		repulsion *= std::sqrt(cell_cell_repulsion_strength[lhs] * cell_cell_repulsion_strength[rhs]);
 	}
@@ -90,13 +94,14 @@ void update_cell_forces_single(index_t i, index_t cell_def_count, real_t* PHYSIC
 							   const real_t* PHYSICORE_RESTRICT relative_maximum_adhesion_distance,
 							   const index_t* PHYSICORE_RESTRICT cell_definition_index,
 							   const real_t* PHYSICORE_RESTRICT cell_adhesion_affinities,
+							   const std::uint8_t* PHYSICORE_RESTRICT is_movable,
 							   std::vector<index_t>* PHYSICORE_RESTRICT neighbors)
 {
 	for (const index_t j : neighbors[i])
 	{
 		solve_pair<dims>(i, j, cell_def_count, velocity, simple_pressure, position, radius,
 						 cell_cell_repulsion_strength, cell_cell_adhesion_strength, relative_maximum_adhesion_distance,
-						 cell_adhesion_affinities, cell_definition_index);
+						 cell_adhesion_affinities, cell_definition_index, is_movable);
 	}
 }
 
@@ -115,13 +120,10 @@ void update_cell_forces_internal(index_t agents_count, index_t cell_def_count, r
 #pragma omp for
 	for (index_t i = 0; i < agents_count; i++)
 	{
-		if (is_movable[i] == 0)
-			continue;
-
 		update_cell_forces_single<dims>(i, cell_def_count, velocity, simple_pressure, position, radius,
 										cell_cell_repulsion_strength, cell_cell_adhesion_strength,
 										relative_maximum_adhesion_distance, cell_definition_index,
-										cell_adhesion_affinities, neighbors);
+										cell_adhesion_affinities, is_movable, neighbors);
 	}
 }
 
@@ -129,14 +131,13 @@ template <index_t dims>
 void update_cell_neighbors_internal(index_t agents_count, const real_t* PHYSICORE_RESTRICT position,
 									const real_t* PHYSICORE_RESTRICT radius,
 									const real_t* PHYSICORE_RESTRICT relative_maximum_adhesion_distance,
-									const std::uint8_t* PHYSICORE_RESTRICT is_movable,
 									std::vector<index_t>* PHYSICORE_RESTRICT neighbors,
 									const grid_space_partitioner& partitioner)
 {
 #pragma omp for
 	for (index_t i = 0; i < agents_count; i++)
 	{
-		if (is_movable[i] == 0 || !partitioner.is_indexable(position + dims * i))
+		if (!partitioner.is_indexable(position + dims * i))
 			continue;
 
 		partitioner.for_each_in_neighborhood<dims>(position + dims * i, i, [=](index_t j) {
@@ -549,18 +550,15 @@ void position_solver::update_cell_neighbors(environment& e)
 	if (dims == 1)
 		update_cell_neighbors_internal<1>(data.agents_count, data.base_data.positions.data(), data.radius.data(),
 										  data.mechanics_data.relative_maximum_adhesion_distance.data(),
-										  data.state_data.is_movable.data(), data.state_data.neighbors.data(),
-										  partitioner);
+										  data.state_data.neighbors.data(), partitioner);
 	else if (dims == 2)
 		update_cell_neighbors_internal<2>(data.agents_count, data.base_data.positions.data(), data.radius.data(),
 										  data.mechanics_data.relative_maximum_adhesion_distance.data(),
-										  data.state_data.is_movable.data(), data.state_data.neighbors.data(),
-										  partitioner);
+										  data.state_data.neighbors.data(), partitioner);
 	else if (dims == 3)
 		update_cell_neighbors_internal<3>(data.agents_count, data.base_data.positions.data(), data.radius.data(),
 										  data.mechanics_data.relative_maximum_adhesion_distance.data(),
-										  data.state_data.is_movable.data(), data.state_data.neighbors.data(),
-										  partitioner);
+										  data.state_data.neighbors.data(), partitioner);
 }
 
 void position_solver::update_motility(environment& e)

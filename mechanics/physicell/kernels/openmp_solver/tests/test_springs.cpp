@@ -378,6 +378,45 @@ TEST_P(UpdateSpringAttachmentsComplexTest, NoMove)
 	}
 }
 
+// Neighbors come from the neighbor search here, so that attaching does not depend on which agent has the lower index
+TEST_P(UpdateSpringAttachmentsComplexTest, ImmovableAgentsAttachRegardlessOfIndexOrder)
+{
+	const index_t dims = GetParam();
+
+	for (const auto& [first_movable, second_movable] :
+		 std::vector<std::pair<std::uint8_t, std::uint8_t>> { { 1, 0 }, { 0, 1 }, { 0, 0 } })
+	{
+		SCOPED_TRACE(::testing::Message() << "is_movable: " << static_cast<int>(first_movable) << ", "
+										  << static_cast<int>(second_movable));
+
+		environment env({ dims, { -500, -500, -500 }, { 500, 500, 500 }, { 20, 20, 20 } }, 1, 1, 0.1);
+
+		for (index_t i = 0; i < 2; ++i)
+		{
+			auto* agent = env.agents->create();
+			agent->radius() = 9;
+			agent->relative_maximum_adhesion_distance() = 1.25;
+			agent->is_movable() = i == 0 ? first_movable : second_movable;
+			agent->attachment_elastic_constant() = 0.01;
+			agent->attachment_rate() = 1000;
+			agent->detachment_rate() = 0;
+			agent->cell_adhesion_affinities()[0] = 1;
+			agent->maximum_number_of_attachments() = 1;
+			for (index_t d = 0; d < dims; ++d)
+				agent->position()[d] = static_cast<real_t>(i) * 10;
+		}
+
+		kernels::openmp_solver::position_solver solver;
+		solver.initialize(env);
+		solver.update_cell_neighbors(env);
+		solver.update_spring_attachments(env);
+
+		const auto& springs = agent_retriever().retrieve_agent_data(*env.agents).state_data.springs;
+		EXPECT_EQ(springs[0], (std::vector<std::pair<index_t, bool>> { { 1, false } }));
+		EXPECT_EQ(springs[1], (std::vector<std::pair<index_t, bool>> { { 0, false } }));
+	}
+}
+
 TEST_P(UpdateSpringAttachmentsComplexTest, AttachAndDetach)
 {
 	const index_t dims = GetParam();

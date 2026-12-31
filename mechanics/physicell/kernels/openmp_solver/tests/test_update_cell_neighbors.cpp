@@ -139,7 +139,7 @@ TEST(UpdateCellNeighborsTest, DistanceAboveThresholdIsNotNeighbor)
 	EXPECT_TRUE(retrieve_environment_agent_data(env).state_data.neighbors[1].empty());
 }
 
-TEST(UpdateCellNeighborsTest, ClearsPreviousNeighborsAndRespectsMovableFlag)
+TEST(UpdateCellNeighborsTest, ClearsPreviousNeighborsAndIncludesImmovableAgents)
 {
 	environment env(make_mesh(2), 1, 1, 0.1);
 	add_agent(env, { 0, 0 }, 1, 1, 1); // movable
@@ -148,12 +148,12 @@ TEST(UpdateCellNeighborsTest, ClearsPreviousNeighborsAndRespectsMovableFlag)
 
 	auto& data = retrieve_environment_agent_data(env);
 	data.state_data.neighbors[0] = { 2, 12345 }; // garbage to prove clear
-	data.state_data.neighbors[1] = { 0, 2 };	 // should be cleared, then skipped (immovable)
+	data.state_data.neighbors[1] = { 0, 2 };	 // immovable agents are cleared and searched as well
 
 	position_solver_instance(env).update_cell_neighbors(env);
 
 	EXPECT_EQ(sorted_neighbors(env, 0), (std::vector<index_t> { 1 }));
-	EXPECT_TRUE(retrieve_environment_agent_data(env).state_data.neighbors[1].empty());
+	EXPECT_EQ(sorted_neighbors(env, 1), (std::vector<index_t> { 0 }));
 	EXPECT_TRUE(retrieve_environment_agent_data(env).state_data.neighbors[2].empty());
 
 	// Integration: neighbor list should drive a non-zero force.
