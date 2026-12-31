@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <span>
@@ -67,14 +68,12 @@ struct cartesian_mesh
 		switch (position.size())
 		{
 			case 1:
-				return { (index_t)((position[0] - (real_t)bounding_box_mins[0]) / (real_t)voxel_shape[0]), 0, 0 };
+				return { voxel_coordinate(position[0], 0), 0, 0 };
 			case 2:
-				return { (index_t)((position[0] - (real_t)bounding_box_mins[0]) / (real_t)voxel_shape[0]),
-						 (index_t)((position[1] - (real_t)bounding_box_mins[1]) / (real_t)voxel_shape[1]), 0 };
+				return { voxel_coordinate(position[0], 0), voxel_coordinate(position[1], 1), 0 };
 			case 3:
-				return { (index_t)((position[0] - (real_t)bounding_box_mins[0]) / (real_t)voxel_shape[0]),
-						 (index_t)((position[1] - (real_t)bounding_box_mins[1]) / (real_t)voxel_shape[1]),
-						 (index_t)((position[2] - (real_t)bounding_box_mins[2]) / (real_t)voxel_shape[2]) };
+				return { voxel_coordinate(position[0], 0), voxel_coordinate(position[1], 1),
+						 voxel_coordinate(position[2], 2) };
 			default:
 				assert(false); // Should never reach here
 				return { 0, 0, 0 };
@@ -91,6 +90,14 @@ struct cartesian_mesh
 				 (real_t)(position[1] * voxel_shape[1] + bounding_box_mins[1]) + ((real_t)voxel_shape[1] / (real_t)2.0),
 				 (real_t)(position[2] * voxel_shape[2] + bounding_box_mins[2])
 					 + ((real_t)voxel_shape[2] / (real_t)2.0) };
+	}
+
+private:
+	// The upper domain boundary is a valid position, which belongs to the last voxel.
+	constexpr index_t voxel_coordinate(real_t position, index_t dim) const noexcept
+	{
+		const auto coordinate = (index_t)((position - (real_t)bounding_box_mins[dim]) / (real_t)voxel_shape[dim]);
+		return std::min(coordinate, grid_shape[dim] - 1);
 	}
 };
 

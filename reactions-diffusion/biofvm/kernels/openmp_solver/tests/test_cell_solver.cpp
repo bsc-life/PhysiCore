@@ -590,6 +590,40 @@ TEST_P(RecomputeTest, ConflictBig)
 	}
 }
 
+TEST(CellSolverTest, AgentOnUpperBoundaryUsesLastVoxel)
+{
+	const cartesian_mesh mesh(2, { 0, 0, 0 }, { 60, 60, 20 }, { 20, 20, 20 });
+
+	auto simulate = [&mesh](std::array<real_t, 3> position) {
+		auto m = default_microenv(mesh, true);
+		auto* agent = m->agents->create();
+		set_default_agent_values(agent, 0, 1000, position, 2);
+
+		diffusion_solver d_s;
+		cell_solver s;
+
+		d_s.prepare(*m, 1);
+		d_s.initialize();
+		s.initialize(*m);
+
+#pragma omp parallel
+		s.simulate_secretion_and_uptake(*m, d_s, true);
+
+		auto densities = noarr::make_bag(d_s.get_substrates_layout<2>(), d_s.get_substrates_pointer());
+
+		std::vector<real_t> result(agent->internalized_substrates().begin(), agent->internalized_substrates().end());
+		for (index_t y = 0; y < mesh.grid_shape[1]; y++)
+			for (index_t x = 0; x < mesh.grid_shape[0]; x++)
+				for (index_t s_idx = 0; s_idx < m->substrates_count; s_idx++)
+					result.push_back(densities.template at<'x', 'y', 's'>(x, y, s_idx));
+		return result;
+	};
+
+	EXPECT_EQ(simulate({ 60, 10, 0 }), simulate({ 50, 10, 0 }));
+	EXPECT_EQ(simulate({ 10, 60, 0 }), simulate({ 10, 50, 0 }));
+	EXPECT_EQ(simulate({ 60, 60, 0 }), simulate({ 50, 50, 0 }));
+}
+
 TEST(CellSolverTest, InactiveAgentsSkipSecretion)
 {
 	// Test that inactive agents do not contribute to secretion/uptake
