@@ -386,8 +386,8 @@ TEST_P(UpdateSpringAttachmentsComplexTest, ImmovableAgentsAttachRegardlessOfInde
 	for (const auto& [first_movable, second_movable] :
 		 std::vector<std::pair<std::uint8_t, std::uint8_t>> { { 1, 0 }, { 0, 1 }, { 0, 0 } })
 	{
-		SCOPED_TRACE(::testing::Message() << "is_movable: " << static_cast<int>(first_movable) << ", "
-										  << static_cast<int>(second_movable));
+		SCOPED_TRACE(::testing::Message()
+					 << "is_movable: " << static_cast<int>(first_movable) << ", " << static_cast<int>(second_movable));
 
 		environment env({ dims, { -500, -500, -500 }, { 500, 500, 500 }, { 20, 20, 20 } }, 1, 1, 0.1);
 
