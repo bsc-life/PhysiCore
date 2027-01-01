@@ -5,6 +5,8 @@ target_sources(
   common PUBLIC FILE_SET HEADERS BASE_DIRS
                 "${CMAKE_CURRENT_SOURCE_DIR}/include" FILES ${PUBLIC_INC})
 
+add_subdirectory(vtk_writer)
+
 if(PHYSICORE_BUILD_TESTS)
   add_subdirectory(tests)
 endif()

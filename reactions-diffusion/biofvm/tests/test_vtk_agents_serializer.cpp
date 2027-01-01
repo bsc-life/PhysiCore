@@ -3,12 +3,6 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include <vtkPointData.h>
-#include <vtkPoints.h>
-#include <vtkSmartPointer.h>
-#include <vtkType.h>
-#include <vtkUnstructuredGrid.h>
-#include <vtkXMLUnstructuredGridReader.h>
 
 #include <gtest/gtest.h>
 
@@ -16,6 +10,7 @@
 #include "microenvironment.h"
 #include "microenvironment_builder.h"
 #include "vtk_agents_serializer.h"
+#include "vtk_reader.h"
 
 using namespace physicore;
 using namespace physicore::reactions_diffusion::biofvm;
@@ -136,49 +131,31 @@ TEST_F(VtkAgentsSerializerTest, SerializeWithSingleAgent)
 	auto vtk_dir = test_output_dir / "vtk_agents";
 	auto vtu_file = vtk_dir / "agents_000000.vtu";
 
-	auto reader = vtkSmartPointer<vtkXMLUnstructuredGridReader>::New();
-	reader->SetFileName(vtu_file.string().c_str());
-	reader->Update();
-
-	auto* unstructured_grid = reader->GetOutput();
-	ASSERT_NE(unstructured_grid, nullptr);
+	const auto grid = vtk_reader::read_points(vtu_file);
 
 	// Check number of points
-	EXPECT_EQ(unstructured_grid->GetNumberOfPoints(), 1);
+	EXPECT_EQ(grid.positions.size(), 1);
 
 	// Check point position
-	std::array<double, 3> pos {};
-	unstructured_grid->GetPoint(0, pos.data());
-	EXPECT_DOUBLE_EQ(pos[0], 10.0);
-	EXPECT_DOUBLE_EQ(pos[1], 20.0);
-	EXPECT_DOUBLE_EQ(pos[2], 30.0);
-
-	// Check point data arrays
-	auto* point_data = unstructured_grid->GetPointData();
-	ASSERT_NE(point_data, nullptr);
+	EXPECT_EQ(grid.positions[0], (std::array<real_t, 3> { 10, 20, 30 }));
 
 	// Check volume array
-	auto* volume_array = point_data->GetArray("volume");
-	ASSERT_NE(volume_array, nullptr);
-	EXPECT_EQ(volume_array->GetNumberOfTuples(), 1);
-	EXPECT_DOUBLE_EQ(volume_array->GetTuple1(0), 100.0);
+	const auto& volume_array = grid.point_data.at("volume");
+	EXPECT_EQ(volume_array.tuples, 1);
+	EXPECT_DOUBLE_EQ(volume_array.at(0), 100.0);
 
 	// Check substrate arrays
-	auto* o2_secretion_array = point_data->GetArray("O2_secretion_rate");
-	ASSERT_NE(o2_secretion_array, nullptr);
-	EXPECT_DOUBLE_EQ(o2_secretion_array->GetTuple1(0), 1.0);
+	const auto& o2_secretion_array = grid.point_data.at("O2_secretion_rate");
+	EXPECT_DOUBLE_EQ(o2_secretion_array.at(0), 1.0);
 
-	auto* glucose_secretion_array = point_data->GetArray("Glucose_secretion_rate");
-	ASSERT_NE(glucose_secretion_array, nullptr);
-	EXPECT_DOUBLE_EQ(glucose_secretion_array->GetTuple1(0), 2.0);
+	const auto& glucose_secretion_array = grid.point_data.at("Glucose_secretion_rate");
+	EXPECT_DOUBLE_EQ(glucose_secretion_array.at(0), 2.0);
 
-	auto* o2_saturation_array = point_data->GetArray("O2_saturation_density");
-	ASSERT_NE(o2_saturation_array, nullptr);
-	EXPECT_DOUBLE_EQ(o2_saturation_array->GetTuple1(0), 3.0);
+	const auto& o2_saturation_array = grid.point_data.at("O2_saturation_density");
+	EXPECT_DOUBLE_EQ(o2_saturation_array.at(0), 3.0);
 
-	auto* glucose_saturation_array = point_data->GetArray("Glucose_saturation_density");
-	ASSERT_NE(glucose_saturation_array, nullptr);
-	EXPECT_DOUBLE_EQ(glucose_saturation_array->GetTuple1(0), 4.0);
+	const auto& glucose_saturation_array = grid.point_data.at("Glucose_saturation_density");
+	EXPECT_DOUBLE_EQ(glucose_saturation_array.at(0), 4.0);
 }
 
 TEST_F(VtkAgentsSerializerTest, SerializeWithMultipleAgents)
@@ -228,63 +205,48 @@ TEST_F(VtkAgentsSerializerTest, SerializeWithMultipleAgents)
 	auto vtk_dir = test_output_dir / "vtk_agents";
 	auto vtu_file = vtk_dir / "agents_000000.vtu";
 
-	auto reader = vtkSmartPointer<vtkXMLUnstructuredGridReader>::New();
-	reader->SetFileName(vtu_file.string().c_str());
-	reader->Update();
-
-	auto* unstructured_grid = reader->GetOutput();
-	ASSERT_NE(unstructured_grid, nullptr);
+	const auto grid = vtk_reader::read_points(vtu_file);
 
 	// Check number of points
-	EXPECT_EQ(unstructured_grid->GetNumberOfPoints(), num_agents);
+	EXPECT_EQ(grid.positions.size(), num_agents);
 
 	// Check point positions and data for each agent
 	for (int i = 0; i < num_agents; ++i)
 	{
-		std::array<double, 3> pos {};
-		unstructured_grid->GetPoint(i, pos.data());
+		const auto& pos = grid.positions[i];
 		EXPECT_DOUBLE_EQ(pos[0], i * 10.0);
 		EXPECT_DOUBLE_EQ(pos[1], i * 20.0);
 		EXPECT_DOUBLE_EQ(pos[2], i * 30.0);
 
-		auto* point_data = unstructured_grid->GetPointData();
-		auto* volume_array = point_data->GetArray("volume");
-		EXPECT_DOUBLE_EQ(volume_array->GetTuple1(i), (i + 1) * 100.0);
+		const auto& volume_array = grid.point_data.at("volume");
+		EXPECT_DOUBLE_EQ(volume_array.at(i), (i + 1) * 100.0);
 
 		// Check substrate-related data for each agent
 		for (index_t s = 0; s < m->substrates_count; ++s)
 		{
 			const std::string substrate_name = m->substrates_names[s];
 
-			auto* secretion_array = point_data->GetArray((substrate_name + "_secretion_rate").c_str());
-			ASSERT_NE(secretion_array, nullptr);
-			EXPECT_DOUBLE_EQ(secretion_array->GetTuple1(i), i + s + 1.0);
+			const auto& secretion_array = grid.point_data.at(substrate_name + "_secretion_rate");
+			EXPECT_DOUBLE_EQ(secretion_array.at(i), i + s + 1.0);
 
-			auto* saturation_array = point_data->GetArray((substrate_name + "_saturation_density").c_str());
-			ASSERT_NE(saturation_array, nullptr);
-			EXPECT_DOUBLE_EQ(saturation_array->GetTuple1(i), (i + 1) * (s + 1) * 10.0);
+			const auto& saturation_array = grid.point_data.at(substrate_name + "_saturation_density");
+			EXPECT_DOUBLE_EQ(saturation_array.at(i), (i + 1) * (s + 1) * 10.0);
 
-			auto* uptake_array = point_data->GetArray((substrate_name + "_uptake_rate").c_str());
-			ASSERT_NE(uptake_array, nullptr);
-			EXPECT_DOUBLE_EQ(uptake_array->GetTuple1(i), (i + 1) * 0.5);
+			const auto& uptake_array = grid.point_data.at(substrate_name + "_uptake_rate");
+			EXPECT_DOUBLE_EQ(uptake_array.at(i), (i + 1) * 0.5);
 
-			auto* net_export_array = point_data->GetArray((substrate_name + "_net_export_rate").c_str());
-			ASSERT_NE(net_export_array, nullptr);
-			EXPECT_DOUBLE_EQ(net_export_array->GetTuple1(i), (i + 1) * 0.1);
+			const auto& net_export_array = grid.point_data.at(substrate_name + "_net_export_rate");
+			EXPECT_DOUBLE_EQ(net_export_array.at(i), (i + 1) * 0.1);
 
-			auto* internalized_array = point_data->GetArray((substrate_name + "_internalized_substrate").c_str());
-			ASSERT_NE(internalized_array, nullptr);
-			EXPECT_DOUBLE_EQ(internalized_array->GetTuple1(i), i * 5.0);
+			const auto& internalized_array = grid.point_data.at(substrate_name + "_internalized_substrate");
+			EXPECT_DOUBLE_EQ(internalized_array.at(i), i * 5.0);
 
-			auto* fraction_released_array =
-				point_data->GetArray((substrate_name + "_fraction_released_at_death").c_str());
-			ASSERT_NE(fraction_released_array, nullptr);
-			EXPECT_DOUBLE_EQ(fraction_released_array->GetTuple1(i), 0.5 + i * 0.1);
+			const auto& fraction_released_array = grid.point_data.at(substrate_name + "_fraction_released_at_death");
+			EXPECT_DOUBLE_EQ(fraction_released_array.at(i), 0.5 + i * 0.1);
 
-			auto* fraction_transferred_array =
-				point_data->GetArray((substrate_name + "_fraction_transferred_when_ingested").c_str());
-			ASSERT_NE(fraction_transferred_array, nullptr);
-			EXPECT_DOUBLE_EQ(fraction_transferred_array->GetTuple1(i), 0.3 + i * 0.05);
+			const auto& fraction_transferred_array =
+				grid.point_data.at(substrate_name + "_fraction_transferred_when_ingested");
+			EXPECT_DOUBLE_EQ(fraction_transferred_array.at(i), 0.3 + i * 0.05);
 		}
 	}
 }
@@ -363,12 +325,7 @@ TEST_F(VtkAgentsSerializerTest, AllSubstrateArraysPresent)
 	auto vtk_dir = test_output_dir / "vtk_agents";
 	auto vtu_file = vtk_dir / "agents_000000.vtu";
 
-	auto reader = vtkSmartPointer<vtkXMLUnstructuredGridReader>::New();
-	reader->SetFileName(vtu_file.string().c_str());
-	reader->Update();
-
-	auto* unstructured_grid = reader->GetOutput();
-	auto* point_data = unstructured_grid->GetPointData();
+	const auto grid = vtk_reader::read_points(vtu_file);
 
 	// Check that all expected arrays are present for each substrate
 	const std::vector<std::string> substrates = { "O2", "Glucose" };
@@ -385,12 +342,12 @@ TEST_F(VtkAgentsSerializerTest, AllSubstrateArraysPresent)
 		for (const auto& suffix : array_suffixes)
 		{
 			const std::string array_name = substrate + suffix;
-			EXPECT_NE(point_data->GetArray(array_name.c_str()), nullptr) << "Missing array: " << array_name;
+			EXPECT_TRUE(grid.point_data.contains(array_name)) << "Missing array: " << array_name;
 		}
 	}
 
 	// Also check volume array
-	EXPECT_NE(point_data->GetArray("volume"), nullptr);
+	EXPECT_TRUE(grid.point_data.contains("volume"));
 }
 
 TEST_F(VtkAgentsSerializerTest, IntegrationWithMicroenvironment)
@@ -436,11 +393,6 @@ TEST_F(VtkAgentsSerializerTest, IntegrationWithMicroenvironment)
 	EXPECT_TRUE(std::filesystem::exists(vtu_file));
 
 	// Read and verify the file
-	auto reader = vtkSmartPointer<vtkXMLUnstructuredGridReader>::New();
-	reader->SetFileName(vtu_file.string().c_str());
-	reader->Update();
-
-	auto* unstructured_grid = reader->GetOutput();
-	ASSERT_NE(unstructured_grid, nullptr);
-	EXPECT_EQ(unstructured_grid->GetNumberOfPoints(), num_agents);
+	const auto grid = vtk_reader::read_points(vtu_file);
+	EXPECT_EQ(grid.positions.size(), num_agents);
 }

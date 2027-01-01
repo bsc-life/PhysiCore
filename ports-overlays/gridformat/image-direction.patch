@@ -1,0 +1,15 @@
+diff --git a/gridformat/vtk/common.hpp b/gridformat/vtk/common.hpp
+index 38e6e55..1555e7c 100644
+--- a/gridformat/vtk/common.hpp
++++ b/gridformat/vtk/common.hpp
+@@ -261,8 +261,8 @@ namespace CommonDetail {
+                 result += " ";
+             result += number_string_3d(row);
+         });
+-        for (int i = static_size<R>; i < 3; ++i)
+-            result += " 0 0 0";
++        for (int i = static_size<R>; i < 3; ++i)  // complete with identity, as VTK inverts the matrix
++            result += i == 1 ? " 0 1 0" : " 0 0 1";
+         return result;
+     }
+ 

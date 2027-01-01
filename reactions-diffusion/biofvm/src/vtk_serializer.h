@@ -1,9 +1,8 @@
 #pragma once
 
+#include <string>
 #include <string_view>
-#include <vtkImageData.h>
-#include <vtkSmartPointer.h>
-#include <vtkXMLImageDataWriter.h>
+#include <vector>
 
 #include <common/types.h>
 
@@ -14,9 +13,7 @@ namespace physicore::reactions_diffusion::biofvm {
 
 class vtk_serializer : public vtk_serializer_base, public serializer
 {
-	vtkSmartPointer<vtkXMLImageDataWriter> writer = vtkSmartPointer<vtkXMLImageDataWriter>::New();
-	vtkSmartPointer<vtkImageData> image_data = vtkSmartPointer<vtkImageData>::New();
-	std::vector<vtkSmartPointer<vtkRealArray>> data_arrays;
+	std::vector<std::string> substrates_names;
 
 public:
 	vtk_serializer(std::string_view output_dir, microenvironment& m);

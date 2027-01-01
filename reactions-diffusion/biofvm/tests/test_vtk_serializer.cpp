@@ -3,17 +3,12 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include <vtkCellData.h>
-#include <vtkDataArray.h>
-#include <vtkImageData.h>
-#include <vtkSmartPointer.h>
-#include <vtkType.h>
-#include <vtkXMLImageDataReader.h>
 
 #include <gtest/gtest.h>
 
 #include "microenvironment.h"
 #include "microenvironment_builder.h"
+#include "vtk_reader.h"
 #include "vtk_serializer.h"
 
 using namespace physicore;
@@ -167,46 +162,23 @@ TEST_F(VtkSerializerTest, VtkFileStructure)
 
 	serializer.serialize(*m, 0.0);
 
-	// Read and validate VTK file structure using VTK reader
+	// Read and validate VTK file structure
 	auto vtk_dir = test_output_dir / "vtk_microenvironment";
 	auto vti_file = vtk_dir / "microenvironment_000000.vti";
 
-	auto reader = vtkSmartPointer<vtkXMLImageDataReader>::New();
-	reader->SetFileName(vti_file.string().c_str());
-	reader->Update();
+	const auto image = vtk_reader::read_image(vti_file);
 
-	auto* image_data = reader->GetOutput();
-	ASSERT_NE(image_data, nullptr);
-
-	// Check dimensions
-	std::array<int, 3> dims {};
-	image_data->GetDimensions(dims.data());
-	EXPECT_EQ(dims[0], 4); // grid_shape[0] + 1
-	EXPECT_EQ(dims[1], 4); // grid_shape[1] + 1
-	EXPECT_EQ(dims[2], 4); // grid_shape[2] + 1
-
-	// Check spacing
-	std::array<double, 3> spacing {};
-	image_data->GetSpacing(spacing.data());
-	EXPECT_DOUBLE_EQ(spacing[0], 20.0);
-	EXPECT_DOUBLE_EQ(spacing[1], 20.0);
-	EXPECT_DOUBLE_EQ(spacing[2], 20.0);
-
-	// Check that arrays exist for substrates
-	auto* cell_data = image_data->GetCellData();
-	ASSERT_NE(cell_data, nullptr);
-
-	EXPECT_NE(cell_data->GetArray("O2"), nullptr);
-	EXPECT_NE(cell_data->GetArray("Glucose"), nullptr);
+	EXPECT_EQ(image.extents, (std::array<index_t, 3> { 3, 3, 3 })); // grid_shape
+	EXPECT_EQ(image.spacing, (std::array<real_t, 3> { 20, 20, 20 }));
 
 	// Check array properties
-	auto* o2_array = cell_data->GetArray("O2");
-	EXPECT_EQ(o2_array->GetNumberOfComponents(), 1);
-	EXPECT_EQ(o2_array->GetNumberOfTuples(), 27); // 3x3x3 = 27 voxels
+	const auto& o2_array = image.cell_data.at("O2");
+	EXPECT_EQ(o2_array.components, 1);
+	EXPECT_EQ(o2_array.tuples, 27); // 3x3x3 = 27 voxels
 
-	auto* glucose_array = cell_data->GetArray("Glucose");
-	EXPECT_EQ(glucose_array->GetNumberOfComponents(), 1);
-	EXPECT_EQ(glucose_array->GetNumberOfTuples(), 27); // 3x3x3 = 27 voxels
+	const auto& glucose_array = image.cell_data.at("Glucose");
+	EXPECT_EQ(glucose_array.components, 1);
+	EXPECT_EQ(glucose_array.tuples, 27); // 3x3x3 = 27 voxels
 }
 
 TEST_F(VtkSerializerTest, HandleDifferentMeshDimensions)
@@ -227,6 +199,16 @@ TEST_F(VtkSerializerTest, HandleDifferentMeshDimensions)
 			vtk_serializer serializer(test_output_dir.string(), *m2d);
 			serializer.serialize(*m2d, 0.0);
 		});
+
+		const auto image =
+			vtk_reader::read_image(test_output_dir / "vtk_microenvironment" / "microenvironment_000000.vti");
+		EXPECT_EQ(image.extents, (std::array<index_t, 3> { 4, 4, 0 }));
+		EXPECT_EQ(image.cells_count, 16);
+
+		// VTK cannot locate positions in the image unless its directions are linearly independent.
+		EXPECT_EQ(image.direction[0], (std::array<real_t, 3> { 1, 0, 0 }));
+		EXPECT_EQ(image.direction[1], (std::array<real_t, 3> { 0, 1, 0 }));
+		EXPECT_EQ(image.direction[2], (std::array<real_t, 3> { 0, 0, 1 }));
 	}
 }
 
@@ -256,15 +238,10 @@ TEST_F(VtkSerializerTest, SingleSubstrate)
 	auto vtk_dir = test_output_dir / "vtk_microenvironment";
 	auto vti_file = vtk_dir / "microenvironment_000000.vti";
 
-	auto reader = vtkSmartPointer<vtkXMLImageDataReader>::New();
-	reader->SetFileName(vti_file.string().c_str());
-	reader->Update();
+	const auto image = vtk_reader::read_image(vti_file);
 
-	auto* image_data = reader->GetOutput();
-	auto* cell_data = image_data->GetCellData();
-
-	EXPECT_EQ(cell_data->GetNumberOfArrays(), 1);
-	EXPECT_NE(cell_data->GetArray("O2"), nullptr);
+	EXPECT_EQ(image.cell_data.size(), 1);
+	EXPECT_TRUE(image.cell_data.contains("O2"));
 }
 
 TEST_F(VtkSerializerTest, ManySubstrates)
@@ -303,18 +280,13 @@ TEST_F(VtkSerializerTest, ManySubstrates)
 	auto vtk_dir = test_output_dir / "vtk_microenvironment";
 	auto vti_file = vtk_dir / "microenvironment_000000.vti";
 
-	auto reader = vtkSmartPointer<vtkXMLImageDataReader>::New();
-	reader->SetFileName(vti_file.string().c_str());
-	reader->Update();
+	const auto image = vtk_reader::read_image(vti_file);
 
-	auto* image_data = reader->GetOutput();
-	auto* cell_data = image_data->GetCellData();
-
-	EXPECT_EQ(cell_data->GetNumberOfArrays(), substrate_names.size());
+	EXPECT_EQ(image.cell_data.size(), substrate_names.size());
 
 	for (const auto& name : substrate_names)
 	{
-		EXPECT_NE(cell_data->GetArray(name.c_str()), nullptr) << "Substrate array '" << name << "' not found";
+		EXPECT_TRUE(image.cell_data.contains(name)) << "Substrate array '" << name << "' not found";
 	}
 }
 
@@ -340,26 +312,15 @@ TEST_F(VtkSerializerTest, NonZeroBoundingBoxMins)
 
 	EXPECT_NO_THROW(serializer.serialize(*m, 0.0));
 
-	// Verify extent calculation with non-zero bounding box mins
+	// Verify the position of the domain with non-zero bounding box mins
 	auto vtk_dir = test_output_dir / "vtk_microenvironment";
 	auto vti_file = vtk_dir / "microenvironment_000000.vti";
 
-	auto reader = vtkSmartPointer<vtkXMLImageDataReader>::New();
-	reader->SetFileName(vti_file.string().c_str());
-	reader->Update();
+	const auto image = vtk_reader::read_image(vti_file);
 
-	auto* image_data = reader->GetOutput();
-
-	std::array<int, 6> extent {};
-	image_data->GetExtent(extent.data());
-
-	// Check extent calculation: bounding_box_mins / voxel_shape
-	EXPECT_EQ(extent[0], 5);  // 100/20
-	EXPECT_EQ(extent[1], 8);  // 5 + 3 grid cells
-	EXPECT_EQ(extent[2], 10); // 200/20
-	EXPECT_EQ(extent[3], 13); // 10 + 3 grid cells
-	EXPECT_EQ(extent[4], 15); // 300/20
-	EXPECT_EQ(extent[5], 18); // 15 + 3 grid cells
+	EXPECT_EQ(image.origin, (std::array<real_t, 3> { 100, 200, 300 }));
+	EXPECT_EQ(image.spacing, (std::array<real_t, 3> { 20, 20, 20 }));
+	EXPECT_EQ(image.extents, (std::array<index_t, 3> { 3, 3, 3 }));
 }
 
 TEST_F(VtkSerializerTest, VtkRealArrayTypeConsistency)
@@ -372,19 +333,10 @@ TEST_F(VtkSerializerTest, VtkRealArrayTypeConsistency)
 	auto vtk_dir = test_output_dir / "vtk_microenvironment";
 	auto vti_file = vtk_dir / "microenvironment_000000.vti";
 
-	auto reader = vtkSmartPointer<vtkXMLImageDataReader>::New();
-	reader->SetFileName(vti_file.string().c_str());
-	reader->Update();
+	const auto image = vtk_reader::read_image(vti_file);
 
-	auto* image_data = reader->GetOutput();
-	auto* cell_data = image_data->GetCellData();
-	auto* array = cell_data->GetArray("O2");
-
-	// Check that array type matches real_t (double in this case)
-	if (std::is_same_v<real_t, float>)
-		EXPECT_EQ(array->GetDataType(), VTK_FLOAT);
-	else
-		EXPECT_EQ(array->GetDataType(), VTK_DOUBLE);
+	// Check that array type matches real_t
+	EXPECT_TRUE(image.cell_data.at("O2").is_real_t);
 }
 
 TEST_F(VtkSerializerTest, BoundaryConditionsEffect)
@@ -418,27 +370,16 @@ TEST_F(VtkSerializerTest, BoundaryConditionsEffect)
 	EXPECT_TRUE(std::filesystem::exists(vti_file));
 
 	// Read back the VTI file and check specific voxel values
-	auto reader = vtkSmartPointer<vtkXMLImageDataReader>::New();
-	reader->SetFileName(vti_file.string().c_str());
-	reader->Update();
+	auto image = vtk_reader::read_image(vti_file);
 
-	auto* image_data = reader->GetOutput();
-	ASSERT_NE(image_data, nullptr);
-
-	auto* cell_data = image_data->GetCellData();
-	ASSERT_NE(cell_data, nullptr);
-
-	auto* o2_array = cell_data->GetArray("O2");
-	ASSERT_NE(o2_array, nullptr);
-
-	EXPECT_EQ(o2_array->GetNumberOfTuples(), m->mesh.voxel_count());
+	EXPECT_EQ(image.cell_data.at("O2").tuples, m->mesh.voxel_count());
 
 	for (index_t z = 0; z < m->mesh.grid_shape[2]; ++z)
 		for (index_t y = 0; y < m->mesh.grid_shape[1]; ++y)
 			for (index_t x = 0; x < m->mesh.grid_shape[0]; ++x)
 			{
 				const std::size_t voxel_idx = m->mesh.linearize(x, y, z);
-				const real_t value = o2_array->GetTuple1(static_cast<vtkIdType>(voxel_idx));
+				const real_t value = image.cell_data.at("O2").at(voxel_idx);
 
 				if (x == 0)
 					EXPECT_EQ(value, 100.0); // High boundary
@@ -447,7 +388,7 @@ TEST_F(VtkSerializerTest, BoundaryConditionsEffect)
 				else
 					EXPECT_EQ(value, 20.0);
 
-				const real_t value2 = cell_data->GetArray("Glucose")->GetTuple1(static_cast<vtkIdType>(voxel_idx));
+				const real_t value2 = image.cell_data.at("Glucose").at(voxel_idx);
 				EXPECT_EQ(value2, m->solver->get_substrate_density(1, x, y, z));
 			}
 
@@ -458,27 +399,16 @@ TEST_F(VtkSerializerTest, BoundaryConditionsEffect)
 	EXPECT_TRUE(std::filesystem::exists(vti_file2));
 
 	// Read back the VTI file and check specific voxel values
-	reader = vtkSmartPointer<vtkXMLImageDataReader>::New();
-	reader->SetFileName(vti_file2.string().c_str());
-	reader->Update();
+	image = vtk_reader::read_image(vti_file2);
 
-	image_data = reader->GetOutput();
-	ASSERT_NE(image_data, nullptr);
-
-	cell_data = image_data->GetCellData();
-	ASSERT_NE(cell_data, nullptr);
-
-	auto* glucose_array = cell_data->GetArray("Glucose");
-	ASSERT_NE(glucose_array, nullptr);
-
-	EXPECT_EQ(glucose_array->GetNumberOfTuples(), m->mesh.voxel_count());
+	EXPECT_EQ(image.cell_data.at("Glucose").tuples, m->mesh.voxel_count());
 
 	for (index_t z = 0; z < m->mesh.grid_shape[2]; ++z)
 		for (index_t y = 0; y < m->mesh.grid_shape[1]; ++y)
 			for (index_t x = 0; x < m->mesh.grid_shape[0]; ++x)
 			{
 				const std::size_t voxel_idx = m->mesh.linearize(x, y, z);
-				const real_t value = glucose_array->GetTuple1(static_cast<vtkIdType>(voxel_idx));
+				const real_t value = image.cell_data.at("Glucose").at(voxel_idx);
 				EXPECT_EQ(value, m->solver->get_substrate_density(1, x, y, z));
 			}
 }
