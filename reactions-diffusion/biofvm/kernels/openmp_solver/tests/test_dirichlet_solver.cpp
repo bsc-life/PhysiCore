@@ -352,6 +352,67 @@ TEST(DirichletSolverTest, Boundary3D)
 		}
 }
 
+// A voxel shared by several boundaries has the value of the last one that has a condition for the substrate.
+TEST(DirichletSolverTest, OverlappingBoundariesWithDifferentConditions)
+{
+	const cartesian_mesh mesh(3, { 0, 0, 0 }, { 80, 100, 60 }, { 20, 20, 20 });
+	const index_t substrates_count = 2;
+
+	auto m = default_microenv(mesh);
+
+	// Boundaries in the order in which they apply: x min, x max, y min, y max, z min, z max
+	const auto value = [](index_t boundary, index_t s) { return static_cast<real_t>(10 * (boundary + 1) + s); };
+	const auto has_condition = [](index_t boundary, index_t s) {
+		return s == 0 ? boundary != 2 : boundary != 1 && boundary != 4;
+	};
+
+	for (index_t boundary = 0; boundary < 6; ++boundary)
+	{
+		const index_t d = boundary / 2;
+		const bool min = boundary % 2 == 0;
+		auto& values = min ? m->dirichlet_min_boundary_values[d] : m->dirichlet_max_boundary_values[d];
+		auto& conditions = min ? m->dirichlet_min_boundary_conditions[d] : m->dirichlet_max_boundary_conditions[d];
+
+		values = std::make_unique<real_t[]>(substrates_count);
+		conditions = std::make_unique<bool[]>(substrates_count);
+
+		for (index_t s = 0; s < substrates_count; ++s)
+		{
+			values[s] = value(boundary, s);
+			conditions[s] = has_condition(boundary, s);
+		}
+	}
+
+	diffusion_solver d_s;
+
+	d_s.prepare(*m, 1);
+	d_s.initialize();
+
+#pragma omp parallel num_threads(4)
+	dirichlet_solver::solve(*m, d_s);
+
+	auto densities = noarr::make_bag(d_s.get_substrates_layout<3>(), d_s.get_substrates_pointer());
+
+	for (index_t x = 0; x < mesh.grid_shape[0]; ++x)
+		for (index_t y = 0; y < mesh.grid_shape[1]; ++y)
+			for (index_t z = 0; z < mesh.grid_shape[2]; ++z)
+				for (index_t s = 0; s < substrates_count; ++s)
+				{
+					const std::array<index_t, 3> voxel = { x, y, z };
+
+					real_t expected = 1; // the initial condition
+					for (index_t boundary = 0; boundary < 6; ++boundary)
+					{
+						const index_t d = boundary / 2;
+						if (voxel[d] == (boundary % 2 == 0 ? 0 : mesh.grid_shape[d] - 1) && has_condition(boundary, s))
+							expected = value(boundary, s);
+					}
+
+					EXPECT_DOUBLE_EQ((densities.at<'x', 'y', 'z', 's'>(x, y, z, s)), expected)
+						<< x << " " << y << " " << z << " " << s;
+				}
+}
+
 TEST(DirichletSolverTest, DynamicBoundaryModification)
 {
 	// Build a 3D microenvironment with oxygen substrate
