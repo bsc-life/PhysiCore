@@ -6,6 +6,7 @@
 #include <hwy/aligned_allocator.h>
 #include <noarr/structures_extended.hpp>
 
+#include "plane_boundary.h"
 #include "problem.h"
 
 /*
@@ -39,6 +40,8 @@ Optimizations:
 y/z dimensions are solved alongside tiled xs dimension
 - Several rows and substrates of the x dimension are solved together, because each of them is a chain of dependent
 operations
+- In 3D, the y dimension is solved row by row right after the x dimension
+- In 3D, each thread keeps its z planes also when solving the z dimension, unless there are few of them
 */
 
 namespace physicore::reactions_diffusion::biofvm::kernels::openmp_solver {
@@ -58,6 +61,8 @@ private:
 	std::size_t substrate_copies_ {};
 
 	hwy::AlignedUniquePtr<real_t[]> substrates_;
+
+	std::unique_ptr<plane_boundary[]> plane_boundaries_;
 
 	void precompute_values(std::unique_ptr<real_t[]>& b, std::unique_ptr<real_t[]>& c, std::unique_ptr<real_t[]>& e,
 						   index_t shape, index_t dims, index_t n, index_t copies);

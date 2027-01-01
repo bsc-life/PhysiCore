@@ -113,7 +113,10 @@ void diffusion_solver::initialize()
 	if (problem.dims >= 2)
 		precompute_values(by_, cy_, ey_, problem.dy, problem.dims, problem.ny, substrate_copies_);
 	if (problem.dims >= 3)
+	{
 		precompute_values(bz_, cz_, ez_, problem.dz, problem.dims, problem.nz, substrate_copies_);
+		plane_boundaries_ = std::make_unique<plane_boundary[]>(problem.nz);
+	}
 }
 
 namespace {
@@ -167,11 +170,16 @@ void solve_slice_x_1d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 // together.
 constexpr int lanes = 8;
 
+// With fewer planes, waiting for the adjacent threads takes longer than moving values between the caches of threads.
+constexpr sindex_t min_planes_per_thread = 3;
+
+// This function and the functions of single rows below are not inlined, because that makes their loops slower.
 template <int rows, int substrates, typename index_t, typename real_t, typename density_layout_t,
 		  typename diagonal_layout_t>
-void solve_lanes_x(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT b, const real_t* HWY_RESTRICT c,
-				   const real_t* HWY_RESTRICT e, const density_layout_t dens_l, const diagonal_layout_t diag_l,
-				   index_t first_row, index_t first_substrate)
+HWY_NOINLINE void solve_lanes_x(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT b,
+								const real_t* HWY_RESTRICT c, const real_t* HWY_RESTRICT e,
+								const density_layout_t dens_l, const diagonal_layout_t diag_l, index_t first_row,
+								index_t first_substrate)
 {
 	const index_t n = dens_l | noarr::get_length<'x'>();
 
@@ -248,9 +256,8 @@ void solve_range_x(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT b,
 }
 
 template <typename index_t, typename real_t, typename density_layout_t, typename diagonal_layout_t>
-void solve_slice_x_2d_and_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT b, const real_t* HWY_RESTRICT c,
-							 const real_t* HWY_RESTRICT e, const density_layout_t dens_l,
-							 const diagonal_layout_t diag_l)
+void solve_slice_x_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT b, const real_t* HWY_RESTRICT c,
+					  const real_t* HWY_RESTRICT e, const density_layout_t dens_l, const diagonal_layout_t diag_l)
 {
 	const index_t m = dens_l | noarr::get_length<'m'>();
 
@@ -258,47 +265,37 @@ void solve_slice_x_2d_and_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_R
 	solve_range_x<lanes>(densities, b, c, e, dens_l, diag_l, begin, end);
 }
 
+// Solves the dimension i for the values [begin, end) of the xs dimension, divided into tiles.
 template <typename index_t, typename real_t, typename density_layout_t, typename diagonal_layout_t>
-void solve_slice_y_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT b, const real_t* HWY_RESTRICT c_,
-					  const real_t* HWY_RESTRICT e, const density_layout_t dens_l, const diagonal_layout_t diag_l,
-					  std::size_t xs_tile_size)
+void solve_tiles(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT b, const real_t* HWY_RESTRICT c_,
+				 const real_t* HWY_RESTRICT e, const density_layout_t dens_l, const diagonal_layout_t diag_l,
+				 index_t substrates_count, index_t xs_tile_size, index_t begin, index_t end)
 {
-	const index_t substrates_count = dens_l | noarr::get_length<'s'>();
-	const index_t n = dens_l | noarr::get_length<'y'>();
+	const index_t n = dens_l | noarr::get_length<'i'>();
 	const index_t coefficients_count = diag_l | noarr::get_length<'c'>();
 
-	const auto xs_dens_l = dens_l ^ noarr::merge_blocks<'x', 's', 'c'>();
-	const index_t xs_len = xs_dens_l | noarr::get_length<'c'>();
-
-	// The values of a row are divided evenly among threads in whole cache lines. Dividing tiles would leave most
-	// threads without work, because a row usually has only a few of them.
-	constexpr index_t line_size = 64 / sizeof(real_t);
-	const auto [first_line, last_line] =
-		evened_work_distribution<index_t>((xs_len + line_size - 1) / line_size, get_num_threads(), get_thread_num());
-	const index_t end = std::min(last_line * line_size, xs_len);
-
 	index_t tile_len = 0;
-	for (index_t tile = first_line * line_size; tile < end; tile += tile_len)
+	for (index_t tile = begin; tile < end; tile += tile_len)
 	{
 		// A tile may start with any substrate, and the coefficients start with the first one.
 		const index_t first_substrate = tile % substrates_count;
-		tile_len = std::min({ static_cast<index_t>(xs_tile_size), end - tile, coefficients_count - first_substrate });
+		tile_len = std::min({ xs_tile_size, end - tile, coefficients_count - first_substrate });
 
 		for (index_t i = 1; i < n; i++)
 		{
 			for (index_t s = 0; s < tile_len; s++)
 			{
-				(xs_dens_l | noarr::get_at<'y', 'c'>(densities, i, tile + s)) =
-					(xs_dens_l | noarr::get_at<'y', 'c'>(densities, i, tile + s))
+				(dens_l | noarr::get_at<'i', 'c'>(densities, i, tile + s)) =
+					(dens_l | noarr::get_at<'i', 'c'>(densities, i, tile + s))
 					+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, first_substrate + s))
-						  * (xs_dens_l | noarr::get_at<'y', 'c'>(densities, i - 1, tile + s));
+						  * (dens_l | noarr::get_at<'i', 'c'>(densities, i - 1, tile + s));
 			}
 		}
 
 		for (index_t s = 0; s < tile_len; s++)
 		{
-			(xs_dens_l | noarr::get_at<'y', 'c'>(densities, n - 1, tile + s)) =
-				(xs_dens_l | noarr::get_at<'y', 'c'>(densities, n - 1, tile + s))
+			(dens_l | noarr::get_at<'i', 'c'>(densities, n - 1, tile + s)) =
+				(dens_l | noarr::get_at<'i', 'c'>(densities, n - 1, tile + s))
 				* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, first_substrate + s));
 		}
 
@@ -306,9 +303,9 @@ void solve_slice_y_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 		{
 			for (index_t s = 0; s < tile_len; s++)
 			{
-				(xs_dens_l | noarr::get_at<'y', 'c'>(densities, i, tile + s)) =
-					((xs_dens_l | noarr::get_at<'y', 'c'>(densities, i, tile + s))
-					 + c_[first_substrate + s] * (xs_dens_l | noarr::get_at<'y', 'c'>(densities, i + 1, tile + s)))
+				(dens_l | noarr::get_at<'i', 'c'>(densities, i, tile + s)) =
+					((dens_l | noarr::get_at<'i', 'c'>(densities, i, tile + s))
+					 + c_[first_substrate + s] * (dens_l | noarr::get_at<'i', 'c'>(densities, i + 1, tile + s)))
 					* (diag_l | noarr::get_at<'i', 'c'>(b, i, first_substrate + s));
 			}
 		}
@@ -316,433 +313,188 @@ void solve_slice_y_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT
 }
 
 template <typename index_t, typename real_t, typename density_layout_t, typename diagonal_layout_t>
-void solve_slice_y_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT b, const real_t* HWY_RESTRICT c_,
+void solve_slice_y_2d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT b, const real_t* HWY_RESTRICT c,
 					  const real_t* HWY_RESTRICT e, const density_layout_t dens_l, const diagonal_layout_t diag_l,
-					  std::size_t s_copies, std::size_t xs_tile_size)
+					  index_t xs_tile_size)
 {
-	const index_t substrate_count = dens_l | noarr::get_length<'s'>();
-	const index_t n = dens_l | noarr::get_length<'y'>();
-	const index_t z_len = dens_l | noarr::get_length<'z'>();
+	const index_t substrates_count = dens_l | noarr::get_length<'s'>();
 
-	auto blocked_dens_l = dens_l ^ noarr::merge_blocks<'x', 's', 'c'>()
-						  ^ noarr::into_blocks_static<'c', 'b', 'x', 's'>(substrate_count * s_copies)
-						  ^ noarr::into_blocks_static<'s', 'p', 'S', 's'>(xs_tile_size);
+	const auto xs_dens_l = dens_l ^ noarr::merge_blocks<'x', 's', 'c'>() ^ noarr::rename<'y', 'i'>();
+	const index_t xs_len = xs_dens_l | noarr::get_length<'c'>();
 
-	// The coefficients cover a whole xs block. The tile size is generally not a multiple of the substrates count, so a
-	// tile may start with any substrate and the coefficients must be indexed from the start of the block.
-	const auto tile_size = static_cast<index_t>(xs_tile_size);
+	// The values of a row are divided evenly among threads in whole cache lines. Dividing tiles would leave most
+	// threads without work, because a row usually has only a few of them.
+	constexpr index_t line_size = 64 / sizeof(real_t);
+	const auto [first_line, last_line] =
+		evened_work_distribution<index_t>((xs_len + line_size - 1) / line_size, get_num_threads(), get_thread_num());
 
-#pragma omp for schedule(static) nowait
-	for (index_t z = 0; z < z_len; z++)
+	solve_tiles<index_t>(densities, b, c, e, xs_dens_l, diag_l, substrates_count, xs_tile_size, first_line * line_size,
+						 std::min(last_line * line_size, xs_len));
+}
+
+// The functions below solve whole xs rows, one step of the algorithm at a time. The rows of all steps are passed
+// separately, so the compiler knows that they do not overlap. The coefficients cover only a part of a row and repeat.
+template <typename index_t, typename func_t>
+void for_each_in_row(index_t row_len, index_t coefficients_count, func_t f)
+{
+	for (index_t block = 0; block < row_len; block += coefficients_count)
 	{
-		// body
-		{
-			auto b_dens_l = blocked_dens_l ^ noarr::fix<'b'>(noarr::lit<0>);
-			const index_t x_len = b_dens_l | noarr::get_length<'x'>();
-
-			for (index_t x = 0; x < x_len; x++)
-			{
-				// body
-				{
-					auto bb_dens_l = b_dens_l ^ noarr::fix<'p'>(noarr::lit<0>);
-					const index_t S_len = bb_dens_l | noarr::get_length<'S'>();
-					const index_t s_len = bb_dens_l | noarr::get_length<'s'>();
-
-					for (index_t S = 0; S < S_len; S++)
-					{
-						const index_t tile_offset = S * tile_size;
-
-						for (index_t i = 1; i < n; i++)
-						{
-							for (index_t s = 0; s < s_len; s++)
-							{
-								(bb_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, x, S, s)) =
-									(bb_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, x, S, s))
-									+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
-										  * (bb_dens_l
-											 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i - 1, x, S, s));
-							}
-						}
-						for (index_t s = 0; s < s_len; s++)
-						{
-							(bb_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, n - 1, x, S, s)) =
-								(bb_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, n - 1, x, S, s))
-								* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
-						}
-						for (index_t i = n - 2; i >= 0; i--)
-						{
-							for (index_t s = 0; s < s_len; s++)
-							{
-								(bb_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, x, S, s)) =
-									((bb_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, x, S, s))
-									 + c_[tile_offset + s]
-										   * (bb_dens_l
-											  | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i + 1, x, S, s)))
-									* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
-							}
-						}
-					}
-				}
-
-				// remainder
-				{
-					auto br_dens_l = b_dens_l ^ noarr::fix<'p'>(noarr::lit<1>);
-					const index_t s_len = br_dens_l | noarr::get_length<'s'>();
-					const index_t tile_offset =
-						((b_dens_l ^ noarr::fix<'p'>(noarr::lit<0>)) | noarr::get_length<'S'>()) * tile_size;
-
-					for (index_t i = 1; i < n; i++)
-					{
-						for (index_t s = 0; s < s_len; s++)
-						{
-							(br_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, x, noarr::lit<0>, s)) =
-								(br_dens_l
-								 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, x, noarr::lit<0>, s))
-								+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
-									  * (br_dens_l
-										 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i - 1, x, noarr::lit<0>,
-																				  s));
-						}
-					}
-					for (index_t s = 0; s < s_len; s++)
-					{
-						(br_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, n - 1, x, noarr::lit<0>, s)) =
-							(br_dens_l
-							 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, n - 1, x, noarr::lit<0>, s))
-							* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
-					}
-					for (index_t i = n - 2; i >= 0; i--)
-					{
-						for (index_t s = 0; s < s_len; s++)
-						{
-							(br_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, x, noarr::lit<0>, s)) =
-								((br_dens_l
-								  | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, x, noarr::lit<0>, s))
-								 + c_[tile_offset + s]
-									   * (br_dens_l
-										  | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i + 1, x,
-																				   noarr::lit<0>, s)))
-								* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
-						}
-					}
-				}
-			}
-		}
-
-		// remainder
-		{
-			auto r_dens_l = blocked_dens_l ^ noarr::fix<'b'>(noarr::lit<1>);
-
-			// body
-			{
-				auto rb_dens_l = r_dens_l ^ noarr::fix<'p'>(noarr::lit<0>);
-				const index_t S_len = rb_dens_l | noarr::get_length<'S'>();
-				const index_t s_len = rb_dens_l | noarr::get_length<'s'>();
-
-				for (index_t S = 0; S < S_len; S++)
-				{
-					const index_t tile_offset = S * tile_size;
-
-					for (index_t i = 1; i < n; i++)
-					{
-						for (index_t s = 0; s < s_len; s++)
-						{
-							(rb_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, noarr::lit<0>, S, s)) =
-								(rb_dens_l
-								 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, noarr::lit<0>, S, s))
-								+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
-									  * (rb_dens_l
-										 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i - 1, noarr::lit<0>, S,
-																				  s));
-						}
-					}
-					for (index_t s = 0; s < s_len; s++)
-					{
-						(rb_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, n - 1, noarr::lit<0>, S, s)) =
-							(rb_dens_l
-							 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, n - 1, noarr::lit<0>, S, s))
-							* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
-					}
-					for (index_t i = n - 2; i >= 0; i--)
-					{
-						for (index_t s = 0; s < s_len; s++)
-						{
-							(rb_dens_l | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, noarr::lit<0>, S, s)) =
-								((rb_dens_l
-								  | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, noarr::lit<0>, S, s))
-								 + c_[tile_offset + s]
-									   * (rb_dens_l
-										  | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i + 1, noarr::lit<0>,
-																				   S, s)))
-								* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
-						}
-					}
-				}
-			}
-
-			// remainder
-			{
-				auto rr_dens_l = r_dens_l ^ noarr::fix<'p'>(noarr::lit<1>);
-				const index_t s_len = rr_dens_l | noarr::get_length<'s'>();
-				const index_t tile_offset =
-					((r_dens_l ^ noarr::fix<'p'>(noarr::lit<0>)) | noarr::get_length<'S'>()) * tile_size;
-
-				for (index_t i = 1; i < n; i++)
-				{
-					for (index_t s = 0; s < s_len; s++)
-					{
-						(rr_dens_l
-						 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, noarr::lit<0>, noarr::lit<0>, s)) =
-							(rr_dens_l
-							 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, noarr::lit<0>, noarr::lit<0>, s))
-							+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
-								  * (rr_dens_l
-									 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i - 1, noarr::lit<0>,
-																			  noarr::lit<0>, s));
-					}
-				}
-				for (index_t s = 0; s < s_len; s++)
-				{
-					(rr_dens_l
-					 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, n - 1, noarr::lit<0>, noarr::lit<0>, s)) =
-						(rr_dens_l
-						 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, n - 1, noarr::lit<0>, noarr::lit<0>, s))
-						* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
-				}
-				for (index_t i = n - 2; i >= 0; i--)
-				{
-					for (index_t s = 0; s < s_len; s++)
-					{
-						(rr_dens_l
-						 | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, noarr::lit<0>, noarr::lit<0>, s)) =
-							((rr_dens_l
-							  | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i, noarr::lit<0>, noarr::lit<0>,
-																	   s))
-							 + c_[tile_offset + s]
-								   * (rr_dens_l
-									  | noarr::get_at<'z', 'y', 'x', 'S', 's'>(densities, z, i + 1, noarr::lit<0>,
-																			   noarr::lit<0>, s)))
-							* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
-					}
-				}
-			}
-		}
+		const index_t block_len = std::min(coefficients_count, row_len - block);
+		for (index_t c = 0; c < block_len; c++)
+			f(block + c, c);
 	}
 }
 
-template <typename index_t, typename real_t, typename density_layout_t, typename diagonal_layout_t>
-void solve_slice_z_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT b, const real_t* HWY_RESTRICT c_,
-					  const real_t* HWY_RESTRICT e, const density_layout_t dens_l, const diagonal_layout_t diag_l,
-					  std::size_t s_copies, std::size_t xs_tile_size)
+template <typename index_t, typename real_t>
+HWY_NOINLINE void substitute_row(real_t* HWY_RESTRICT row, const real_t* HWY_RESTRICT previous_row,
+								 const real_t* HWY_RESTRICT e, index_t row_len, index_t coefficients_count)
 {
-	const index_t substrate_count = dens_l | noarr::get_length<'s'>();
-	const index_t n = dens_l | noarr::get_length<'z'>();
+	for_each_in_row(row_len, coefficients_count, [=](index_t i, index_t c) { row[i] += e[c] * previous_row[i]; });
+}
+
+template <typename index_t, typename real_t>
+void propagate_last_row(real_t* HWY_RESTRICT row, const real_t* HWY_RESTRICT b, index_t row_len,
+						index_t coefficients_count)
+{
+	for_each_in_row(row_len, coefficients_count, [=](index_t i, index_t c) { row[i] *= b[c]; });
+}
+
+template <typename index_t, typename real_t>
+HWY_NOINLINE void propagate_row(real_t* HWY_RESTRICT row, const real_t* HWY_RESTRICT next_row,
+								const real_t* HWY_RESTRICT b, const real_t* HWY_RESTRICT c_, index_t row_len,
+								index_t coefficients_count)
+{
+	for_each_in_row(row_len, coefficients_count,
+					[=](index_t i, index_t c) { row[i] = (row[i] + c_[c] * next_row[i]) * b[c]; });
+}
+
+// The forward substitution of the rows [begin, end) of the dimension i
+template <typename index_t, typename real_t, typename density_layout_t, typename diagonal_layout_t>
+void substitute_rows(real_t* densities, const real_t* e, const density_layout_t dens_l, const diagonal_layout_t diag_l,
+					 index_t begin, index_t end)
+{
+	for (index_t i = std::max<index_t>(begin, 1); i < end; i++)
+		substitute_row<index_t>(&(dens_l | noarr::get_at<'i', 'c'>(densities, i, 0)),
+								&(dens_l | noarr::get_at<'i', 'c'>(densities, i - 1, 0)),
+								&(diag_l | noarr::get_at<'i', 'c'>(e, i - 1, 0)), dens_l | noarr::get_length<'c'>(),
+								diag_l | noarr::get_length<'c'>());
+}
+
+// The backpropagation of the rows [begin, end) of the dimension i
+template <typename index_t, typename real_t, typename density_layout_t, typename diagonal_layout_t>
+void propagate_rows(real_t* densities, const real_t* b, const real_t* c, const density_layout_t dens_l,
+					const diagonal_layout_t diag_l, index_t begin, index_t end)
+{
+	const index_t n = dens_l | noarr::get_length<'i'>();
+	const index_t row_len = dens_l | noarr::get_length<'c'>();
+	const index_t coefficients_count = diag_l | noarr::get_length<'c'>();
+
+	if (end == n)
+	{
+		end--;
+		propagate_last_row(&(dens_l | noarr::get_at<'i', 'c'>(densities, end, 0)),
+						   &(diag_l | noarr::get_at<'i', 'c'>(b, end, 0)), row_len, coefficients_count);
+	}
+
+	for (index_t i = end - 1; i >= begin; i--)
+		propagate_row(&(dens_l | noarr::get_at<'i', 'c'>(densities, i, 0)),
+					  &(dens_l | noarr::get_at<'i', 'c'>(densities, i + 1, 0)),
+					  &(diag_l | noarr::get_at<'i', 'c'>(b, i, 0)), c, row_len, coefficients_count);
+}
+
+// Solves the x and y dimensions of the z planes [begin, end). The forward substitution in y closely follows the
+// solution of x, while the rows are still in the cache.
+template <typename index_t, typename real_t, typename density_layout_t, typename diagonal_x_layout_t,
+		  typename diagonal_y_layout_t>
+void solve_planes_xy_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT bx, const real_t* HWY_RESTRICT cx,
+						const real_t* HWY_RESTRICT ex, const real_t* HWY_RESTRICT by, const real_t* HWY_RESTRICT cy,
+						const real_t* HWY_RESTRICT ey, const density_layout_t dens_l,
+						const diagonal_x_layout_t diag_x_l, const diagonal_y_layout_t diag_y_l, index_t begin,
+						index_t end)
+{
+	const index_t y_len = dens_l | noarr::get_length<'y'>();
+	const auto rows_l = dens_l ^ noarr::merge_blocks<'z', 'y', 'm'>();
+
+	for (index_t z = begin; z < end; z++)
+	{
+		const auto plane_l =
+			dens_l ^ noarr::merge_blocks<'x', 's', 'c'>() ^ noarr::fix<'z'>(z) ^ noarr::rename<'y', 'i'>();
+
+		for (index_t y = 0; y < y_len; y += lanes)
+		{
+			const index_t y_end = std::min<index_t>(y + lanes, y_len);
+
+			solve_range_x<lanes>(densities, bx, cx, ex, rows_l, diag_x_l, z * y_len + y, z * y_len + y_end);
+			substitute_rows(densities, ey, plane_l, diag_y_l, y, y_end);
+		}
+
+		propagate_rows<index_t>(densities, by, cy, plane_l, diag_y_l, 0, y_len);
+	}
+}
+
+// Divides the y dimension among threads, so each thread needs values of all z planes.
+template <typename index_t, typename real_t, typename density_layout_t, typename diagonal_layout_t>
+void solve_slice_z_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT b, const real_t* HWY_RESTRICT c,
+					  const real_t* HWY_RESTRICT e, const density_layout_t dens_l, const diagonal_layout_t diag_l,
+					  index_t xs_tile_size)
+{
+	const index_t substrates_count = dens_l | noarr::get_length<'s'>();
 	const index_t y_len = dens_l | noarr::get_length<'y'>();
 
-	auto blocked_dens_l = dens_l ^ noarr::merge_blocks<'x', 's', 'c'>()
-						  ^ noarr::into_blocks_static<'c', 'b', 'x', 's'>(substrate_count * s_copies)
-						  ^ noarr::into_blocks_static<'s', 'p', 'S', 's'>(xs_tile_size);
+	const auto [begin, end] = evened_work_distribution<index_t>(y_len, get_num_threads(), get_thread_num());
+	for (index_t y = begin; y < end; y++)
+	{
+		const auto xs_dens_l =
+			dens_l ^ noarr::merge_blocks<'x', 's', 'c'>() ^ noarr::fix<'y'>(y) ^ noarr::rename<'z', 'i'>();
 
-	// The coefficients cover a whole xs block. The tile size is generally not a multiple of the substrates count, so a
-	// tile may start with any substrate and the coefficients must be indexed from the start of the block.
-	const auto tile_size = static_cast<index_t>(xs_tile_size);
+		solve_tiles<index_t>(densities, b, c, e, xs_dens_l, diag_l, substrates_count, xs_tile_size, 0,
+							 xs_dens_l | noarr::get_length<'c'>());
+	}
+}
 
-#pragma omp for schedule(static) nowait
+// Each thread solves only its z planes [begin, end) and passes the xs rows one by one to the threads with the adjacent
+// planes. Most values thus stay in the cache of the thread that solved their x and y dimensions.
+template <typename index_t, typename real_t, typename density_layout_t, typename diagonal_layout_t>
+void solve_planes_z_3d(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT b, const real_t* HWY_RESTRICT c,
+					   const real_t* HWY_RESTRICT e, const density_layout_t dens_l, const diagonal_layout_t diag_l,
+					   plane_boundary* boundaries, index_t begin, index_t end)
+{
+	const index_t y_len = dens_l | noarr::get_length<'y'>();
+	const index_t n = dens_l | noarr::get_length<'z'>();
+
+	plane_boundary* const lower = begin == 0 ? nullptr : boundaries + get_thread_num() - 1;
+	plane_boundary* const upper = end == n ? nullptr : boundaries + get_thread_num();
+
+	const auto xs_dens_l = [=](index_t y) {
+		return dens_l ^ noarr::merge_blocks<'x', 's', 'c'>() ^ noarr::fix<'y'>(y) ^ noarr::rename<'z', 'i'>();
+	};
+
+	const auto propagate_y_row = [=](index_t y) {
+		propagate_rows(densities, b, c, xs_dens_l(y), diag_l, begin, end);
+
+		if (lower != nullptr)
+			lower->propagated_rows.publish(y + 1);
+	};
+
 	for (index_t y = 0; y < y_len; y++)
 	{
-		// body
-		{
-			auto b_dens_l = blocked_dens_l ^ noarr::fix<'b'>(noarr::lit<0>);
-			const index_t x_len = b_dens_l | noarr::get_length<'x'>();
+		if (lower != nullptr)
+			lower->substituted_rows.wait_for(y + 1, y_len);
 
-			for (index_t x = 0; x < x_len; x++)
-			{
-				// body
-				{
-					auto bb_dens_l = b_dens_l ^ noarr::fix<'p'>(noarr::lit<0>);
-					const index_t S_len = bb_dens_l | noarr::get_length<'S'>();
-					const index_t s_len = bb_dens_l | noarr::get_length<'s'>();
+		substitute_rows(densities, e, xs_dens_l(y), diag_l, begin, end);
 
-					for (index_t S = 0; S < S_len; S++)
-					{
-						const index_t tile_offset = S * tile_size;
-
-						for (index_t i = 1; i < n; i++)
-						{
-							for (index_t s = 0; s < s_len; s++)
-							{
-								(bb_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, x, S, s)) =
-									(bb_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, x, S, s))
-									+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
-										  * (bb_dens_l
-											 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i - 1, x, S, s));
-							}
-						}
-						for (index_t s = 0; s < s_len; s++)
-						{
-							(bb_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, n - 1, x, S, s)) =
-								(bb_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, n - 1, x, S, s))
-								* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
-						}
-						for (index_t i = n - 2; i >= 0; i--)
-						{
-							for (index_t s = 0; s < s_len; s++)
-							{
-								(bb_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, x, S, s)) =
-									((bb_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, x, S, s))
-									 + c_[tile_offset + s]
-										   * (bb_dens_l
-											  | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i + 1, x, S, s)))
-									* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
-							}
-						}
-					}
-				}
-
-				// remainder
-				{
-					auto br_dens_l = b_dens_l ^ noarr::fix<'p'>(noarr::lit<1>);
-					const index_t s_len = br_dens_l | noarr::get_length<'s'>();
-					const index_t tile_offset =
-						((b_dens_l ^ noarr::fix<'p'>(noarr::lit<0>)) | noarr::get_length<'S'>()) * tile_size;
-
-					for (index_t i = 1; i < n; i++)
-					{
-						for (index_t s = 0; s < s_len; s++)
-						{
-							(br_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, x, noarr::lit<0>, s)) =
-								(br_dens_l
-								 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, x, noarr::lit<0>, s))
-								+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
-									  * (br_dens_l
-										 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i - 1, x, noarr::lit<0>,
-																				  s));
-						}
-					}
-					for (index_t s = 0; s < s_len; s++)
-					{
-						(br_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, n - 1, x, noarr::lit<0>, s)) =
-							(br_dens_l
-							 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, n - 1, x, noarr::lit<0>, s))
-							* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
-					}
-					for (index_t i = n - 2; i >= 0; i--)
-					{
-						for (index_t s = 0; s < s_len; s++)
-						{
-							(br_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, x, noarr::lit<0>, s)) =
-								((br_dens_l
-								  | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, x, noarr::lit<0>, s))
-								 + c_[tile_offset + s]
-									   * (br_dens_l
-										  | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i + 1, x,
-																				   noarr::lit<0>, s)))
-								* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
-						}
-					}
-				}
-			}
-		}
-
-		// remainder
-		{
-			auto r_dens_l = blocked_dens_l ^ noarr::fix<'b'>(noarr::lit<1>);
-
-			// body
-			{
-				auto rb_dens_l = r_dens_l ^ noarr::fix<'p'>(noarr::lit<0>);
-				const index_t S_len = rb_dens_l | noarr::get_length<'S'>();
-				const index_t s_len = rb_dens_l | noarr::get_length<'s'>();
-
-				for (index_t S = 0; S < S_len; S++)
-				{
-					const index_t tile_offset = S * tile_size;
-
-					for (index_t i = 1; i < n; i++)
-					{
-						for (index_t s = 0; s < s_len; s++)
-						{
-							(rb_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, noarr::lit<0>, S, s)) =
-								(rb_dens_l
-								 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, noarr::lit<0>, S, s))
-								+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
-									  * (rb_dens_l
-										 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i - 1, noarr::lit<0>, S,
-																				  s));
-						}
-					}
-					for (index_t s = 0; s < s_len; s++)
-					{
-						(rb_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, n - 1, noarr::lit<0>, S, s)) =
-							(rb_dens_l
-							 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, n - 1, noarr::lit<0>, S, s))
-							* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
-					}
-					for (index_t i = n - 2; i >= 0; i--)
-					{
-						for (index_t s = 0; s < s_len; s++)
-						{
-							(rb_dens_l | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, noarr::lit<0>, S, s)) =
-								((rb_dens_l
-								  | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, noarr::lit<0>, S, s))
-								 + c_[tile_offset + s]
-									   * (rb_dens_l
-										  | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i + 1, noarr::lit<0>,
-																				   S, s)))
-								* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
-						}
-					}
-				}
-			}
-
-			// remainder
-			{
-				auto rr_dens_l = r_dens_l ^ noarr::fix<'p'>(noarr::lit<1>);
-				const index_t s_len = rr_dens_l | noarr::get_length<'s'>();
-				const index_t tile_offset =
-					((r_dens_l ^ noarr::fix<'p'>(noarr::lit<0>)) | noarr::get_length<'S'>()) * tile_size;
-
-				for (index_t i = 1; i < n; i++)
-				{
-					for (index_t s = 0; s < s_len; s++)
-					{
-						(rr_dens_l
-						 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, noarr::lit<0>, noarr::lit<0>, s)) =
-							(rr_dens_l
-							 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, noarr::lit<0>, noarr::lit<0>, s))
-							+ (diag_l | noarr::get_at<'i', 'c'>(e, i - 1, tile_offset + s))
-								  * (rr_dens_l
-									 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i - 1, noarr::lit<0>,
-																			  noarr::lit<0>, s));
-					}
-				}
-				for (index_t s = 0; s < s_len; s++)
-				{
-					(rr_dens_l
-					 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, n - 1, noarr::lit<0>, noarr::lit<0>, s)) =
-						(rr_dens_l
-						 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, n - 1, noarr::lit<0>, noarr::lit<0>, s))
-						* (diag_l | noarr::get_at<'i', 'c'>(b, n - 1, tile_offset + s));
-				}
-				for (index_t i = n - 2; i >= 0; i--)
-				{
-					for (index_t s = 0; s < s_len; s++)
-					{
-						(rr_dens_l
-						 | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, noarr::lit<0>, noarr::lit<0>, s)) =
-							((rr_dens_l
-							  | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i, noarr::lit<0>, noarr::lit<0>,
-																	   s))
-							 + c_[tile_offset + s]
-								   * (rr_dens_l
-									  | noarr::get_at<'y', 'z', 'x', 'S', 's'>(densities, y, i + 1, noarr::lit<0>,
-																			   noarr::lit<0>, s)))
-							* (diag_l | noarr::get_at<'i', 'c'>(b, i, tile_offset + s));
-					}
-				}
-			}
-		}
+		if (upper != nullptr)
+			upper->substituted_rows.publish(y + 1);
+		else
+			propagate_y_row(y);
 	}
+
+	if (upper != nullptr)
+		for (index_t y = 0; y < y_len; y++)
+		{
+			upper->propagated_rows.wait_for(y + 1, y_len);
+			propagate_y_row(y);
+		}
 }
 } // namespace
 
@@ -761,33 +513,44 @@ void diffusion_solver::solve()
 	{
 		for (index_t i = 0; i < problem.iterations; i++)
 		{
-			solve_slice_x_2d_and_3d<sindex_t>(this->substrates_.get(), bx_.get(), cx_.get(), ex_.get(),
-											  get_substrates_layout<2>() ^ noarr::rename<'y', 'm'>(),
-											  get_diagonal_layout(problem, problem.nx));
+			solve_slice_x_2d<sindex_t>(this->substrates_.get(), bx_.get(), cx_.get(), ex_.get(),
+									   get_substrates_layout<2>() ^ noarr::rename<'y', 'm'>(),
+									   get_diagonal_layout(problem, problem.nx));
 #pragma omp barrier
 			solve_slice_y_2d<sindex_t>(
 				this->substrates_.get(), by_.get(), cy_.get(), ey_.get(), get_substrates_layout<2>(),
-				get_diagonal_layout_c(problem, problem.ny, (index_t)substrate_copies_), xs_tile_size_);
+				get_diagonal_layout_c(problem, problem.ny, (index_t)substrate_copies_), (sindex_t)xs_tile_size_);
 #pragma omp barrier
 		}
 	}
 	else if (problem.dims == 3)
 	{
+		const auto dens_l = get_substrates_layout<3>();
+		const auto diag_z_l = get_diagonal_layout_c(problem, problem.nz, (index_t)substrate_copies_);
+
+		const auto planes_count = (sindex_t)problem.nz;
+		const sindex_t threads_count = get_num_threads();
+		const auto [begin, end] = evened_work_distribution<sindex_t>(planes_count, threads_count, get_thread_num());
+
 		for (index_t i = 0; i < problem.iterations; i++)
 		{
-			solve_slice_x_2d_and_3d<sindex_t>(this->substrates_.get(), bx_.get(), cx_.get(), ex_.get(),
-											  get_substrates_layout<3>() ^ noarr::merge_blocks<'z', 'y', 'm'>(),
-											  get_diagonal_layout(problem, problem.nx));
+			solve_planes_xy_3d<sindex_t>(this->substrates_.get(), bx_.get(), cx_.get(), ex_.get(), by_.get(), cy_.get(),
+										 ey_.get(), dens_l, get_diagonal_layout(problem, problem.nx),
+										 get_diagonal_layout_c(problem, problem.ny, (index_t)substrate_copies_), begin,
+										 end);
+
+			if (planes_count / threads_count >= min_planes_per_thread)
+			{
+				// No barrier is needed here, because threads wait for the rows of the adjacent planes.
+				solve_planes_z_3d<sindex_t>(this->substrates_.get(), bz_.get(), cz_.get(), ez_.get(), dens_l, diag_z_l,
+											plane_boundaries_.get(), begin, end);
+			}
+			else
+			{
 #pragma omp barrier
-			solve_slice_y_3d<sindex_t>(this->substrates_.get(), by_.get(), cy_.get(), ey_.get(),
-									   get_substrates_layout<3>(),
-									   get_diagonal_layout_c(problem, problem.ny, (index_t)substrate_copies_),
-									   substrate_copies_, xs_tile_size_);
-#pragma omp barrier
-			solve_slice_z_3d<sindex_t>(this->substrates_.get(), bz_.get(), cz_.get(), ez_.get(),
-									   get_substrates_layout<3>(),
-									   get_diagonal_layout_c(problem, problem.nz, (index_t)substrate_copies_),
-									   substrate_copies_, xs_tile_size_);
+				solve_slice_z_3d<sindex_t>(this->substrates_.get(), bz_.get(), cz_.get(), ez_.get(), dens_l, diag_z_l,
+										   (sindex_t)xs_tile_size_);
+			}
 #pragma omp barrier
 		}
 	}
