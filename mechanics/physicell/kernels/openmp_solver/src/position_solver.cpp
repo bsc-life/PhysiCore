@@ -332,6 +332,12 @@ void spring_contract_function(index_t agents_count, index_t cell_defs_count, rea
 constexpr index_t erased_spring = -1;
 constexpr std::pair<index_t, bool> erased_spring_entry { erased_spring, false };
 
+void attach_if_missing(std::vector<std::pair<index_t, bool>>& springs, index_t other_cell_index)
+{
+	if (std::ranges::find(springs, other_cell_index, &std::pair<index_t, bool>::first) == springs.end())
+		springs.emplace_back(other_cell_index, false);
+}
+
 void update_spring_attachments_internal(index_t agents_count, real_t time_step, index_t cell_defs_count,
 										const real_t* PHYSICORE_RESTRICT detachment_rate,
 										const real_t* PHYSICORE_RESTRICT attachment_rate,
@@ -360,10 +366,13 @@ void update_spring_attachments_internal(index_t agents_count, real_t time_step, 
 					{
 						auto reciprocal = std::ranges::find(springs[other_cell_index], this_cell_index,
 															&std::pair<index_t, bool>::first);
-						if (!reciprocal->second)
+						// the spring may be missing in the other cell
+						const bool has_reciprocal = reciprocal != springs[other_cell_index].end();
+						if (!has_reciprocal || !reciprocal->second)
 						{
 							springs[this_cell_index][j] = erased_spring_entry;
-							*reciprocal = erased_spring_entry;
+							if (has_reciprocal)
+								*reciprocal = erased_spring_entry;
 						}
 					}
 				}
@@ -407,13 +416,10 @@ void update_spring_attachments_internal(index_t agents_count, real_t time_step, 
 #pragma omp critical
 				{
 					if ((index_t)springs[this_cell_index].size() < maximum_number_of_attachments[this_cell_index]
-						&& (index_t)springs[other_cell_index].size() < maximum_number_of_attachments[other_cell_index]
-						&& std::ranges::find(springs[this_cell_index], other_cell_index,
-											 &std::pair<index_t, bool>::first)
-							   == springs[this_cell_index].end())
+						&& (index_t)springs[other_cell_index].size() < maximum_number_of_attachments[other_cell_index])
 					{
-						springs[this_cell_index].emplace_back(other_cell_index, false);
-						springs[other_cell_index].emplace_back(this_cell_index, false);
+						attach_if_missing(springs[this_cell_index], other_cell_index);
+						attach_if_missing(springs[other_cell_index], this_cell_index);
 					}
 				}
 			}

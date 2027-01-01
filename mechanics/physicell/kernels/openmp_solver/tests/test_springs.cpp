@@ -557,6 +557,67 @@ TEST_P(UpdateSpringAttachmentsComplexTest, AttackerSpringCannotDetach)
 	EXPECT_FALSE(data.state_data.springs[1][0].second);
 }
 
+namespace {
+using spring_list = std::vector<std::pair<index_t, bool>>;
+
+// Two neighboring agents with a spring that only one of them knows about
+void create_one_sided_spring(environment& env, index_t owner, real_t attachment_rate, real_t detachment_rate)
+{
+	for (index_t i = 0; i < 2; ++i)
+	{
+		auto* agent = env.agents->create();
+		agent->radius() = 9;
+		agent->is_movable() = 1;
+		agent->attachment_elastic_constant() = 0.01;
+		agent->attachment_rate() = attachment_rate;
+		agent->detachment_rate() = detachment_rate;
+		agent->maximum_number_of_attachments() = 3;
+		agent->cell_adhesion_affinities()[0] = 1;
+		for (real_t& x : agent->position())
+			x = static_cast<real_t>(i) * 10;
+	}
+
+	auto& state = agent_retriever().retrieve_agent_data(*env.agents).state_data;
+	state.neighbors[0] = { 1 };
+	state.neighbors[1] = { 0 };
+	state.springs[owner] = { { 1 - owner, false } };
+}
+} // namespace
+
+TEST_P(UpdateSpringAttachmentsComplexTest, OneSidedSpringDetaches)
+{
+	for (index_t owner = 0; owner < 2; ++owner)
+	{
+		SCOPED_TRACE(::testing::Message() << "owner: " << owner);
+		environment env({ GetParam(), { -500, -500, -500 }, { 500, 500, 500 }, { 20, 20, 20 } }, 1, 1, 0.1);
+		create_one_sided_spring(env, owner, 0, 1000);
+
+		kernels::openmp_solver::position_solver solver;
+		solver.update_spring_attachments(env);
+
+		const auto& springs = agent_retriever().retrieve_agent_data(*env.agents).state_data.springs;
+		EXPECT_TRUE(springs[0].empty());
+		EXPECT_TRUE(springs[1].empty());
+	}
+}
+
+TEST_P(UpdateSpringAttachmentsComplexTest, AttachingCompletesOneSidedSpring)
+{
+	for (index_t owner = 0; owner < 2; ++owner)
+	{
+		SCOPED_TRACE(::testing::Message() << "owner: " << owner);
+		environment env({ GetParam(), { -500, -500, -500 }, { 500, 500, 500 }, { 20, 20, 20 } }, 1, 1, 0.1);
+		create_one_sided_spring(env, owner, 1000, 0);
+
+		kernels::openmp_solver::position_solver solver;
+		solver.update_spring_attachments(env);
+
+		const auto& springs = agent_retriever().retrieve_agent_data(*env.agents).state_data.springs;
+		EXPECT_EQ(springs[0], (spring_list { { 1, false } }));
+		EXPECT_EQ(springs[1], (spring_list { { 0, false } }));
+	}
+}
+
 TEST_P(UpdateSpringAttachmentsComplexTest, MaxAttachmentsLimit)
 {
 	const index_t dims = GetParam();
