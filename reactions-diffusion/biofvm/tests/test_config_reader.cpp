@@ -21,7 +21,9 @@ protected:
 	void SetUp() override
 	{
 		// Create a test config file with known values
-		test_config_file = "test_config.xml";
+		// Tests can run in parallel, so each of them needs its own file.
+		const std::string test_name = ::testing::UnitTest::GetInstance()->current_test_info()->name();
+		test_config_file = "test_config_" + test_name + ".xml";
 		std::ofstream ofs(test_config_file);
 		ofs << R"(<?xml version="1.0"?>
 <PhysiCell_settings version="devel-version">

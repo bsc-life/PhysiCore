@@ -87,7 +87,12 @@ class MechanicsConfigReaderTest : public ::testing::Test
 protected:
 	std::filesystem::path test_config_file;
 
-	void SetUp() override { test_config_file = "test_mechanics_config.xml"; }
+	void SetUp() override
+	{
+		// Tests can run in parallel, so each of them needs its own file.
+		const std::string test_name = ::testing::UnitTest::GetInstance()->current_test_info()->name();
+		test_config_file = "test_mechanics_config_" + test_name + ".xml";
+	}
 
 	void TearDown() override
 	{
