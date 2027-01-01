@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <vector>
@@ -62,22 +63,32 @@ std::unique_ptr<microenvironment> biorobots_microenv(cartesian_mesh mesh)
 	return m;
 }
 
+constexpr real_t substrates_timestep = 0.01;
+
+real_t diffusion_coefficient(index_t global_s) { return 1000 + 3000 * static_cast<real_t>(global_s); }
+
+real_t decay_rate(index_t global_s) { return 0.1 + 2 * static_cast<real_t>(global_s); }
+
+real_t initial_density(index_t x, index_t y, index_t z, index_t global_s)
+{
+	return static_cast<real_t>(1 + (7 * x + 13 * y + 29 * z + 3 * global_s) % 31);
+}
+
 // Solves substrates [first_substrate, first_substrate + substrates_count) together. Coefficients and initial densities
 // depend only on the global substrate index and the voxel, so the result for a substrate must not depend on which other
 // substrates it is solved with. Densities are returned in the s, x, y, z order (s is the fastest).
 std::vector<real_t> solve_substrates(const cartesian_mesh& mesh, index_t first_substrate, index_t substrates_count,
-									 index_t iterations)
+									 index_t iterations, [[maybe_unused]] int threads = 4)
 {
-	microenvironment m(mesh, substrates_count, 0.01);
+	microenvironment m(mesh, substrates_count, substrates_timestep);
 	m.diffusion_coefficients = std::make_unique<real_t[]>(substrates_count);
 	m.decay_rates = std::make_unique<real_t[]>(substrates_count);
 	m.initial_conditions = std::make_unique<real_t[]>(substrates_count);
 
 	for (index_t s = 0; s < substrates_count; ++s)
 	{
-		const auto global_s = static_cast<real_t>(first_substrate + s);
-		m.diffusion_coefficients[s] = 1000 + 3000 * global_s;
-		m.decay_rates[s] = 0.1 + 2 * global_s;
+		m.diffusion_coefficients[s] = diffusion_coefficient(first_substrate + s);
+		m.decay_rates[s] = decay_rate(first_substrate + s);
 		m.initial_conditions[s] = 0;
 	}
 
@@ -94,9 +105,9 @@ std::vector<real_t> solve_substrates(const cartesian_mesh& mesh, index_t first_s
 			for (index_t x = 0; x < mesh.grid_shape[0]; ++x)
 				for (index_t s = 0; s < substrates_count; ++s)
 					(dens_l | noarr::get_at<'x', 'y', 'z', 's'>(densities, x, y, z, s)) =
-						static_cast<real_t>(1 + (7 * x + 13 * y + 29 * z + 3 * (first_substrate + s)) % 31);
+						initial_density(x, y, z, first_substrate + s);
 
-#pragma omp parallel
+#pragma omp parallel num_threads(threads)
 	solver.solve();
 
 	std::vector<real_t> result;
@@ -128,6 +139,58 @@ void expect_same_as_solved_alone(const cartesian_mesh& mesh, index_t substrates_
 		EXPECT_LT(max_relative_error, 1e-10) << "substrate " << s << " of " << substrates_count;
 	}
 }
+
+// Solves the substrates one line of voxels after another with the textbook tridiagonal (Thomas) algorithm.
+// Uses the same problem and order of densities as solve_substrates.
+std::vector<real_t> solve_reference(const cartesian_mesh& mesh, index_t substrates_count, index_t iterations)
+{
+	const auto& shape = mesh.grid_shape;
+	const std::array<index_t, 3> strides = { substrates_count, substrates_count * shape[0],
+											 substrates_count * shape[0] * shape[1] };
+
+	std::vector<real_t> densities;
+	for (index_t z = 0; z < shape[2]; ++z)
+		for (index_t y = 0; y < shape[1]; ++y)
+			for (index_t x = 0; x < shape[0]; ++x)
+				for (index_t s = 0; s < substrates_count; ++s)
+					densities.push_back(initial_density(x, y, z, s));
+
+	const auto solve_line = [&](index_t start, index_t d, index_t s) {
+		const index_t n = shape[d];
+		const auto voxel_size = static_cast<real_t>(mesh.voxel_shape[d]);
+		const real_t off_diagonal = -substrates_timestep * diffusion_coefficient(s) / (voxel_size * voxel_size);
+
+		std::vector<real_t> upper(n);
+		real_t previous = 0;
+		for (index_t i = 0; i < n; ++i)
+		{
+			const real_t neighbors = (i == 0 ? 0 : 1) + (i == n - 1 ? 0 : 1);
+			const real_t diagonal = 1 + substrates_timestep * decay_rate(s) / static_cast<real_t>(mesh.dims)
+									- neighbors * off_diagonal - (i == 0 ? 0 : off_diagonal * upper[i - 1]);
+			upper[i] = off_diagonal / diagonal;
+
+			real_t& density = densities[start + i * strides[d]];
+			density = (density - (i == 0 ? 0 : off_diagonal * previous)) / diagonal;
+			previous = density;
+		}
+
+		for (index_t i = n - 1; i > 0; --i)
+			densities[start + (i - 1) * strides[d]] -= upper[i - 1] * densities[start + i * strides[d]];
+	};
+
+	for (index_t iteration = 0; iteration < iterations; ++iteration)
+		for (index_t d = 0; d < mesh.dims; ++d)
+			for (index_t z = 0; z < (d == 2 ? 1 : shape[2]); ++z)
+				for (index_t y = 0; y < (d == 1 ? 1 : shape[1]); ++y)
+					for (index_t x = 0; x < (d == 0 ? 1 : shape[0]); ++x)
+						for (index_t s = 0; s < substrates_count; ++s)
+							solve_line(s + x * strides[0] + y * strides[1] + z * strides[2], d, s);
+
+	return densities;
+}
+
+class DiffusionSolverReferenceTest : public testing::TestWithParam<std::vector<sindex_t>>
+{};
 
 class DiffusionSolverSubstratesTest : public testing::TestWithParam<index_t>
 {};
@@ -371,3 +434,36 @@ TEST(DiffusionSolverTest, SubstratesSpanMultipleTiles3D)
 
 	expect_same_as_solved_alone(mesh, 100, 1);
 }
+
+// The solver divides rows, substrates and cache lines among threads and into groups of different sizes. The numbers of
+// voxels, substrates and threads are chosen so that all group sizes are used and some threads have no work.
+TEST_P(DiffusionSolverReferenceTest, MatchesReference)
+{
+	const auto& shape = GetParam();
+	const auto dims = static_cast<index_t>(shape.size());
+	const cartesian_mesh mesh(dims, { 0, 0, 0 }, { shape[0] * 20, shape[1] * 10, dims == 3 ? shape[2] * 25 : 0 },
+							  { 20, 10, 25 });
+
+	for (const index_t substrates_count : { 1, 3, 15, 50 })
+	{
+		const auto expected = solve_reference(mesh, substrates_count, 1);
+
+		for (const int threads : { 1, 3, 16 })
+		{
+			const auto densities = solve_substrates(mesh, 0, substrates_count, 1, threads);
+
+			ASSERT_EQ(densities.size(), expected.size());
+
+			real_t max_relative_error = 0;
+			for (std::size_t i = 0; i < expected.size(); ++i)
+				max_relative_error =
+					std::max(max_relative_error, std::abs(densities[i] - expected[i]) / std::abs(expected[i]));
+
+			EXPECT_LT(max_relative_error, 1e-10) << substrates_count << " substrates, " << threads << " threads";
+		}
+	}
+}
+
+INSTANTIATE_TEST_SUITE_P(GridShapes, DiffusionSolverReferenceTest,
+						 testing::Values(std::vector<sindex_t> { 2, 2 }, std::vector<sindex_t> { 9, 15 },
+										 std::vector<sindex_t> { 35, 23 }, std::vector<sindex_t> { 18, 3, 5 }));
