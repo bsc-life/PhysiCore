@@ -176,7 +176,7 @@ void solve_lanes_x(real_t* HWY_RESTRICT densities, const real_t* HWY_RESTRICT b,
 	const index_t n = dens_l | noarr::get_length<'x'>();
 
 	// The last solved value of each lane. Reading it back from densities would be slower.
-	std::array<real_t, rows * substrates> last;
+	std::array<real_t, (std::size_t)rows * substrates> last {};
 
 	const auto for_each_lane = [=](auto f) {
 		for (int row = 0; row < rows; row++)
