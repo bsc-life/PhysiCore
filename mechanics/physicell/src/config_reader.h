@@ -35,6 +35,7 @@ struct options_config
 {
 	bool virtual_wall_at_domain_edge;
 	bool disable_automated_spring_adhesions;
+	index_t mechanics_voxel_size = 30; // Optional in the XML
 };
 
 struct initial_conditions_config

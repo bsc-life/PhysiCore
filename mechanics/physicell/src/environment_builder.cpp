@@ -16,6 +16,8 @@ void environment_builder::resize(index_t dims, std::array<sindex_t, 3> bounding_
 	mesh = cartesian_mesh(dims, bounding_box_mins, bounding_box_maxs, voxel_shape);
 }
 
+void environment_builder::set_mechanics_voxel_size(index_t voxel_size) { mechanics_voxel_size = voxel_size; }
+
 void environment_builder::add_agent_type(mechanical_parameters type) { agent_types.emplace_back(std::move(type)); }
 void environment_builder::add_substrate(std::string_view name) { substrate_names.emplace_back(name); }
 
@@ -37,6 +39,8 @@ std::unique_ptr<environment> environment_builder::build()
 	auto e = std::make_unique<environment>(*mesh, agent_types.size(), substrate_names.size(), timestep);
 
 	e->agent_types = std::move(agent_types);
+
+	e->mechanics_voxel_size = mechanics_voxel_size;
 
 	e->automated_spring_adhesion = automated_spring_adhesion;
 	e->virtual_wall_at_domain_edges = virtual_wall_at_domain_edges;

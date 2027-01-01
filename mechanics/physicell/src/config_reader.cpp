@@ -272,6 +272,29 @@ domain_config parse_domain(const pugi::xml_node& domain_node)
 	return config;
 }
 
+// Parse <options> configuration
+options_config parse_options(const pugi::xml_node& options_node)
+{
+	options_config config {};
+	config.virtual_wall_at_domain_edge = parse_bool(options_node, "virtual_wall_at_domain_edge");
+	config.disable_automated_spring_adhesions = parse_bool(options_node, "disable_automated_spring_adhesions");
+
+	if (const pugi::xml_node voxel_size_node = options_node.child("mechanics_voxel_size"); voxel_size_node)
+	{
+		const auto voxel_size = static_cast<real_t>(voxel_size_node.text().as_double());
+
+		// The mesh stores only integers, so a fractional value would be silently truncated.
+		if (voxel_size <= 0 || voxel_size != std::trunc(voxel_size))
+		{
+			throw std::runtime_error("<mechanics_voxel_size> must be a positive integer, but it is '"
+									 + std::string(voxel_size_node.text().as_string()) + "'");
+		}
+		config.mechanics_voxel_size = static_cast<index_t>(voxel_size);
+	}
+
+	return config;
+}
+
 // Parse <overall> configuration
 overall_config parse_overall(const pugi::xml_node& overall_node)
 {
@@ -315,9 +338,7 @@ mechanics_config parse_simulation_parameters(const std::filesystem::path& config
 	// Parse options configuration
 	if (const pugi::xml_node options_node = root.child("options"); options_node)
 	{
-		config.options.virtual_wall_at_domain_edge = parse_bool(options_node, "virtual_wall_at_domain_edge");
-		config.options.disable_automated_spring_adhesions =
-			parse_bool(options_node, "disable_automated_spring_adhesions");
+		config.options = parse_options(options_node);
 	}
 
 	// Parse initial conditions configuration

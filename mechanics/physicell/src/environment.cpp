@@ -86,6 +86,7 @@ std::unique_ptr<environment> environment::create_from_config(const std::filesyst
 												 static_cast<index_t>(domain.dz) };
 
 	builder.resize(dims, bounding_box_mins, bounding_box_maxs, voxel_shape);
+	builder.set_mechanics_voxel_size(config.options.mechanics_voxel_size);
 
 	for (auto&& type : config.cell_types)
 	{

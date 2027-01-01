@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include "config_reader.h"
+#include "environment.h"
 
 using namespace physicore;
 using namespace physicore::mechanics::physicell;
@@ -42,6 +43,43 @@ std::string create_complete_xml(const std::string& microenv_section, const std::
 <PhysiCell_settings version="devel-version">)"
 		   + domain + overall + microenv_section + cell_defs_section + initial_conditions_section + R"(
 	</PhysiCell_settings>)";
+}
+
+constexpr const char* minimal_cell_definitions = R"(
+<cell_definitions>
+<cell_definition name="cell1" ID="0">
+<phenotype>
+<volume>
+<total>1000</total>
+</volume>
+<mechanics>
+<cell_cell_adhesion_strength>0.0</cell_cell_adhesion_strength>
+<cell_cell_repulsion_strength>0.0</cell_cell_repulsion_strength>
+<relative_maximum_adhesion_distance>1.0</relative_maximum_adhesion_distance>
+<attachment_elastic_constant>0.0</attachment_elastic_constant>
+<attachment_rate>0.0</attachment_rate>
+<detachment_rate>0.0</detachment_rate>
+</mechanics>
+<motility>
+<speed>0</speed>
+<persistence_time>0</persistence_time>
+<migration_bias>0</migration_bias>
+</motility>
+</phenotype>
+</cell_definition>
+</cell_definitions>)";
+
+// Helper to create a test XML with the given <mechanics_voxel_size> tag, which may be empty
+std::string create_xml_with_voxel_size(const std::string& voxel_size_tag)
+{
+	const std::string options = R"(
+<options>
+<virtual_wall_at_domain_edge>true</virtual_wall_at_domain_edge>
+<disable_automated_spring_adhesions>false</disable_automated_spring_adhesions>
+)" + voxel_size_tag + R"(
+</options>)";
+
+	return create_complete_xml("", minimal_cell_definitions + options);
 }
 
 class MechanicsConfigReaderTest : public ::testing::Test
@@ -431,6 +469,37 @@ TEST_F(MechanicsConfigReaderTest, ParseOptions)
 	// Options verification
 	EXPECT_TRUE(config.options.virtual_wall_at_domain_edge);
 	EXPECT_FALSE(config.options.disable_automated_spring_adhesions);
+}
+
+TEST_F(MechanicsConfigReaderTest, MechanicsVoxelSize_IsParsedAndPassedToEnvironment)
+{
+	write_config(create_xml_with_voxel_size("<mechanics_voxel_size>45</mechanics_voxel_size>"));
+
+	EXPECT_EQ(parse_simulation_parameters(test_config_file).options.mechanics_voxel_size, 45);
+	EXPECT_EQ(environment::create_from_config(test_config_file)->mechanics_voxel_size, 45);
+}
+
+TEST_F(MechanicsConfigReaderTest, MechanicsVoxelSize_DefaultsTo30)
+{
+	write_config(create_xml_with_voxel_size(""));
+
+	EXPECT_EQ(parse_simulation_parameters(test_config_file).options.mechanics_voxel_size, 30);
+	EXPECT_EQ(environment::create_from_config(test_config_file)->mechanics_voxel_size, 30);
+
+	// The whole <options> tag is missing
+	write_config(create_complete_xml("", minimal_cell_definitions));
+
+	EXPECT_EQ(parse_simulation_parameters(test_config_file).options.mechanics_voxel_size, 30);
+}
+
+TEST_F(MechanicsConfigReaderTest, MechanicsVoxelSize_InvalidValueThrows)
+{
+	for (const std::string value : { "0", "-30", "30.5", "nan", "abc", "" })
+	{
+		write_config(create_xml_with_voxel_size("<mechanics_voxel_size>" + value + "</mechanics_voxel_size>"));
+
+		EXPECT_THROW(parse_simulation_parameters(test_config_file), std::runtime_error) << "value: " << value;
+	}
 }
 
 TEST_F(MechanicsConfigReaderTest, ParseInitialConditionsFalse)

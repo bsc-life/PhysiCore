@@ -14,6 +14,7 @@ class PHYSICELL_EXPORT environment_builder
 	real_t timestep = 0.1;
 	real_t simulation_time = 0.0;
 	std::optional<cartesian_mesh> mesh;
+	index_t mechanics_voxel_size = 30;
 
 	std::vector<mechanical_parameters> agent_types;
 
@@ -31,6 +32,7 @@ public:
 	// mesh functions
 	void resize(index_t dims, std::array<sindex_t, 3> bounding_box_mins, std::array<sindex_t, 3> bounding_box_maxs,
 				std::array<index_t, 3> voxel_shape);
+	void set_mechanics_voxel_size(index_t voxel_size);
 
 	void add_agent_type(mechanical_parameters type);
 	void add_substrate(std::string_view name);
