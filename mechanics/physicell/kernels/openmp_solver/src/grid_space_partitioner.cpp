@@ -7,6 +7,18 @@
 
 namespace physicore::mechanics::physicell::kernels::openmp_solver {
 
+namespace {
+
+void update_maximum(std::atomic<real_t>& maximum, real_t value)
+{
+	real_t current = maximum.load(std::memory_order_relaxed);
+	while (current < value && !maximum.compare_exchange_weak(current, value, std::memory_order_relaxed))
+	{
+	}
+}
+
+} // namespace
+
 void grid_space_partitioner::initialize(index_t voxel_size, const cartesian_mesh& microenv_mesh)
 {
 	partitioning_mesh = cartesian_mesh(microenv_mesh.dims, microenv_mesh.bounding_box_mins,
@@ -14,6 +26,7 @@ void grid_space_partitioner::initialize(index_t voxel_size, const cartesian_mesh
 	const index_t voxels_count = partitioning_mesh.voxel_count();
 	agents_in_voxels_sizes = std::make_unique<std::atomic<index_t>[]>(voxels_count);
 	agents_in_voxels = std::make_unique<std::vector<index_t>[]>(voxels_count);
+	max_reach_in_voxels = std::make_unique<std::atomic<real_t>[]>(voxels_count);
 }
 
 template <>
@@ -92,23 +105,28 @@ bool grid_space_partitioner::is_indexable(const real_t* position) const
 	return true;
 }
 
-void grid_space_partitioner::update_partitioning(const real_t* PHYSICORE_RESTRICT positions, index_t agents_count)
+void grid_space_partitioner::update_partitioning(const real_t* PHYSICORE_RESTRICT positions,
+												 const real_t* PHYSICORE_RESTRICT radius,
+												 const real_t* PHYSICORE_RESTRICT relative_maximum_adhesion_distance,
+												 index_t agents_count)
 {
 #pragma omp for
 	for (std::size_t i = 0; i < partitioning_mesh.voxel_count(); i++)
 	{
 		agents_in_voxels[i].clear();
 		agents_in_voxels_sizes[i].store(0, std::memory_order_relaxed);
+		max_reach_in_voxels[i].store(0, std::memory_order_relaxed);
 	}
 
-	// first we count how many cells are in each voxel
+	// first we count how many cells are in each voxel and find the maximum of their reaches
 #pragma omp for
 	for (index_t i = 0; i < agents_count; i++)
 	{
 		if (!is_indexable(positions + i * partitioning_mesh.dims))
 			continue;
-		agents_in_voxels_sizes[get_mesh_index(positions + i * partitioning_mesh.dims)].fetch_add(
-			1, std::memory_order_relaxed);
+		const index_t voxel_index = get_mesh_index(positions + i * partitioning_mesh.dims);
+		agents_in_voxels_sizes[voxel_index].fetch_add(1, std::memory_order_relaxed);
+		update_maximum(max_reach_in_voxels[voxel_index], get_reach(radius[i], relative_maximum_adhesion_distance[i]));
 	}
 
 	// second we allocate memory for each voxel

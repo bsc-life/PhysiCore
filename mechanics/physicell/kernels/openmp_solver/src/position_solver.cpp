@@ -143,7 +143,9 @@ void update_cell_neighbors_internal(index_t agents_count, const real_t* PHYSICOR
 		if (!partitioner.is_indexable(position + dims * i))
 			continue;
 
-		partitioner.for_each_in_neighborhood<dims>(position + dims * i, i, [=](index_t j) {
+		const real_t reach = grid_space_partitioner::get_reach(radius[i], relative_maximum_adhesion_distance[i]);
+
+		partitioner.for_each_in_neighborhood<dims>(position + dims * i, reach, i, [=](index_t j) {
 			const real_t adhesion_distance =
 				relative_maximum_adhesion_distance[i] * radius[i] + relative_maximum_adhesion_distance[j] * radius[j];
 
@@ -562,7 +564,8 @@ void position_solver::update_cell_neighbors(environment& e)
 	auto& data = retrieve_agent_data(*e.agents);
 	const index_t dims = data.base_data.dims;
 
-	partitioner.update_partitioning(data.base_data.positions.data(), data.agents_count);
+	partitioner.update_partitioning(data.base_data.positions.data(), data.radius.data(),
+									data.mechanics_data.relative_maximum_adhesion_distance.data(), data.agents_count);
 
 	// clear neighbors
 #pragma omp for
