@@ -7,7 +7,10 @@ vcpkg_from_git(
   # Supports the standard library of GCC 11, which is used for the release artifacts.
   gcc-11.patch
   # Images with less than 3 dimensions had a singular direction matrix, so VTK could not locate positions in them.
-  image-direction.patch)
+  image-direction.patch
+  # The reader computes file positions from the sizes of the read data, which fails on Windows if the streams translate
+  # line endings.
+  binary-streams.patch)
 
 # The optional dependencies are picked up whenever they are installed on the system.
 vcpkg_cmake_configure(
