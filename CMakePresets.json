@@ -189,6 +189,9 @@
                 "_relwithdebinfo-base",
                 "_llvm-base"
             ],
+            "cacheVariables": {
+                "VCPKG_OVERLAY_PORTS": "${sourceDir}/ports-overlays-tsan"
+            },
             "environment": {
                 "OMP_TOOL_LIBRARIES": "/usr/lib/llvm-22/lib/libarcher.so"
             }

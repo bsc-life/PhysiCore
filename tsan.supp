@@ -3,7 +3,3 @@
 # Do not use race:libomp.so: every OpenMP worker stack contains libomp.so, so it
 # hides all races in parallel regions.
 called_from_lib:libomp.so
-
-# TBB is not built with TSAN, so its synchronization is invisible and reported as
-# races. This also hides real races in the TBB/Thrust solver.
-race:*tbb*
