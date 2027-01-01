@@ -28,6 +28,11 @@ public:
 
 	mechanical_agent_interface* create_with_type(index_t agent_type_index);
 
+	// Set the seed of the random numbers used by motility and spring attachments. The default seed is 0.
+	// Must not be called while a stage runs. The OpenMP solver shares the random numbers among all environments. It
+	// repeats a simulation exactly only on a single thread, because the order of neighbors depends on thread timing.
+	void set_random_seed(unsigned int seed);
+
 	// Stages may be interleaved with application-specific cell interactions.
 	void compute_velocities();
 	void compute_spring_attachments();

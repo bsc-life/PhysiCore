@@ -17,6 +17,7 @@ class MockSolver : public solver
 {
 public:
 	void initialize(environment& /* e */) override {}
+	void set_random_seed(unsigned int seed) override { random_seed = seed; }
 	void solve(environment& /* e */, index_t /* iterations */) override { solve_called = true; }
 	std::vector<index_t> get_agents_in_voxel(std::array<index_t, 3> /* voxel_position */) const override { return {}; }
 	void compute_velocities(environment& /*e*/) override {}
@@ -34,6 +35,7 @@ public:
 		return nullptr;
 	}
 	bool solve_called = false;
+	unsigned int random_seed = 0;
 };
 
 // Mock serializer for testing
@@ -78,6 +80,18 @@ TEST_F(EnvironmentTest, RunSingleTimestepAndSerializeState)
 
 	env.serialize_state(1.5);
 	EXPECT_TRUE(serializer_ptr->serialize_called);
+}
+
+TEST_F(EnvironmentTest, SetRandomSeedIsPassedToSolver)
+{
+	environment env({ 3, { -100, -100, -100 }, { 100, 100, 100 }, { 20, 20, 20 } }, 2, 3, 0.1);
+
+	auto mock_solver = std::make_unique<MockSolver>();
+	auto* solver_ptr = mock_solver.get();
+	env.solver = std::move(mock_solver);
+
+	env.set_random_seed(42);
+	EXPECT_EQ(solver_ptr->random_seed, 42);
 }
 
 } // namespace physicore::mechanics::physicell::tests

@@ -28,6 +28,8 @@ public:
 	// Call before solving or invoking mechanics stages for the environment.
 	virtual void initialize(environment& e) = 0;
 
+	virtual void set_random_seed(unsigned int seed) = 0;
+
 	virtual void solve(environment& e, index_t iterations) = 0;
 
 	// Returns the indices of agents in the voxel after the partitioning data has been refreshed.

@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include <gtest/gtest.h>
 
 #include "openmp_solver.h"
@@ -167,6 +169,47 @@ TEST(PairRelationsTest, AutomaticAttachmentDoesNotDuplicateExplicitSpring)
 	auto& state = agent_retriever().retrieve_agent_data(*env.agents).state_data;
 	EXPECT_EQ(state.springs[0], (std::vector<std::pair<index_t, bool>> { { 1, false } }));
 	EXPECT_EQ(state.springs[1], (std::vector<std::pair<index_t, bool>> { { 0, false } }));
+}
+
+TEST(UpdateSpringAttachmentsTest, RandomSeedDeterminesAttachments)
+{
+	constexpr index_t pairs_count = 1000;
+
+	// Pairs of neighboring agents, each attaches with a probability of 0.75
+	const auto attach = [](unsigned int seed) {
+		environment env({ 2, { -500, -500, -500 }, { 500, 500, 500 }, { 20, 20, 20 } }, 1, 1, 0.1);
+		env.solver = std::make_unique<kernels::openmp_solver::openmp_solver>();
+		for (index_t i = 0; i < 2 * pairs_count; ++i)
+		{
+			auto* agent = env.agents->create();
+			agent->attachment_rate() = 5;
+			agent->maximum_number_of_attachments() = 1;
+			agent->cell_adhesion_affinities()[0] = 1;
+		}
+		for (index_t i = 0; i < pairs_count; ++i)
+			env.add_neighbor(2 * i, 2 * i + 1);
+
+		env.set_random_seed(seed);
+#pragma omp parallel num_threads(4)
+		env.compute_spring_attachments();
+
+		std::vector<bool> attached;
+		for (index_t i = 0; i < pairs_count; ++i)
+			attached.push_back(!agent_retriever().retrieve_agent_data(*env.agents).state_data.springs[2 * i].empty());
+		return attached;
+	};
+
+	const auto attached = attach(1);
+	EXPECT_EQ(attached, attach(1));
+	EXPECT_NE(attached, attach(2));
+
+	// Each of the 4 threads processes a quarter of the pairs and must not repeat the numbers of another thread
+	constexpr std::ptrdiff_t chunk = pairs_count / 4;
+	for (std::ptrdiff_t i = 0; i < 4; ++i)
+		for (std::ptrdiff_t j = i + 1; j < 4; ++j)
+			EXPECT_FALSE(std::equal(attached.begin() + i * chunk, attached.begin() + (i + 1) * chunk,
+									attached.begin() + j * chunk))
+				<< "threads " << i << " and " << j;
 }
 
 TEST(UpdateSpringAttachmentsTest, Simple2D)
