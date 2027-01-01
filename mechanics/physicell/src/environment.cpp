@@ -86,7 +86,11 @@ std::unique_ptr<environment> environment::create_from_config(const std::filesyst
 												 static_cast<index_t>(domain.dz) };
 
 	builder.resize(dims, bounding_box_mins, bounding_box_maxs, voxel_shape);
+
+	// Set options from <options>
 	builder.set_mechanics_voxel_size(config.options.mechanics_voxel_size);
+	builder.set_virtual_wall_at_domain_edges(config.options.virtual_wall_at_domain_edge);
+	builder.set_automated_spring_adhesion(!config.options.disable_automated_spring_adhesions);
 
 	for (auto&& type : config.cell_types)
 	{

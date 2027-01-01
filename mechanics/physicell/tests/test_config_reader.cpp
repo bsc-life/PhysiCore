@@ -471,6 +471,37 @@ TEST_F(MechanicsConfigReaderTest, ParseOptions)
 	EXPECT_FALSE(config.options.disable_automated_spring_adhesions);
 }
 
+TEST_F(MechanicsConfigReaderTest, Options_ArePassedToEnvironment)
+{
+	for (const bool virtual_wall : { false, true })
+	{
+		for (const bool disable_adhesions : { false, true })
+		{
+			const std::string options =
+				std::string("<options><virtual_wall_at_domain_edge>") + (virtual_wall ? "true" : "false")
+				+ "</virtual_wall_at_domain_edge><disable_automated_spring_adhesions>"
+				+ (disable_adhesions ? "true" : "false") + "</disable_automated_spring_adhesions></options>";
+			write_config(create_complete_xml("", minimal_cell_definitions + options));
+
+			const auto env = environment::create_from_config(test_config_file);
+
+			EXPECT_EQ(env->virtual_wall_at_domain_edges, virtual_wall) << options;
+			EXPECT_EQ(env->automated_spring_adhesion, !disable_adhesions) << options;
+		}
+	}
+}
+
+TEST_F(MechanicsConfigReaderTest, Options_MissingTagKeepsEnvironmentDefaults)
+{
+	write_config(create_complete_xml("", minimal_cell_definitions));
+
+	const auto env = environment::create_from_config(test_config_file);
+
+	EXPECT_TRUE(env->virtual_wall_at_domain_edges);
+	EXPECT_TRUE(env->automated_spring_adhesion);
+	EXPECT_EQ(env->mechanics_voxel_size, 30);
+}
+
 TEST_F(MechanicsConfigReaderTest, MechanicsVoxelSize_IsParsedAndPassedToEnvironment)
 {
 	write_config(create_xml_with_voxel_size("<mechanics_voxel_size>45</mechanics_voxel_size>"));
@@ -485,11 +516,6 @@ TEST_F(MechanicsConfigReaderTest, MechanicsVoxelSize_DefaultsTo30)
 
 	EXPECT_EQ(parse_simulation_parameters(test_config_file).options.mechanics_voxel_size, 30);
 	EXPECT_EQ(environment::create_from_config(test_config_file)->mechanics_voxel_size, 30);
-
-	// The whole <options> tag is missing
-	write_config(create_complete_xml("", minimal_cell_definitions));
-
-	EXPECT_EQ(parse_simulation_parameters(test_config_file).options.mechanics_voxel_size, 30);
 }
 
 TEST_F(MechanicsConfigReaderTest, MechanicsVoxelSize_InvalidValueThrows)

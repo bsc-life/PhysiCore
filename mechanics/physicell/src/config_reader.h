@@ -31,10 +31,11 @@ struct overall_config
 	real_t dt_mechanics {};
 };
 
+// The defaults are used if the whole <options> tag is missing
 struct options_config
 {
-	bool virtual_wall_at_domain_edge;
-	bool disable_automated_spring_adhesions;
+	bool virtual_wall_at_domain_edge = true;
+	bool disable_automated_spring_adhesions = false;
 	index_t mechanics_voxel_size = 30; // Optional in the XML
 };
 
