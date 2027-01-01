@@ -1,8 +1,9 @@
-# Suppress OpenMP-specific race conditions
-race:libomp.so
-race:libgomp.so
-# Suppress any OpenMP runtime calls
-race:*openmp*
+# Ignore libomp's own internal synchronization. Archer (see OMP_TOOL_LIBRARIES in
+# CMakePresets.json) tells TSAN about the OpenMP semantics instead.
+# Do not use race:libomp.so: every OpenMP worker stack contains libomp.so, so it
+# hides all races in parallel regions.
+called_from_lib:libomp.so
 
-# Suppress any TBB runtime calls
+# TBB is not built with TSAN, so its synchronization is invisible and reported as
+# races. This also hides real races in the TBB/Thrust solver.
 race:*tbb*

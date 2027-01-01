@@ -188,7 +188,10 @@
                 "_root-config",
                 "_relwithdebinfo-base",
                 "_llvm-base"
-            ]
+            ],
+            "environment": {
+                "OMP_TOOL_LIBRARIES": "/usr/lib/llvm-22/lib/libarcher.so"
+            }
         },
         {
             "name": "llvm-release",
