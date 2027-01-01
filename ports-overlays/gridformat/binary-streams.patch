@@ -1,0 +1,57 @@
+diff --git a/gridformat/common/output_file.hpp b/gridformat/common/output_file.hpp
+index 6dfc149..6a20d69 100644
+--- a/gridformat/common/output_file.hpp
++++ b/gridformat/common/output_file.hpp
+@@ -24,7 +24,7 @@ namespace GridFormat {
+  */
+ template<std::invocable<std::ostream&> C>
+ void write_to(const std::string& filename, C&& callback) {
+-    std::ofstream file{filename, std::ios::out};
++    std::ofstream file{filename, std::ios::out | std::ios::binary};
+     if (!file.is_open())
+         throw IOError("Could not open file '" + filename + "' for writing");
+     callback(file);
+diff --git a/gridformat/vtk/xml.hpp b/gridformat/vtk/xml.hpp
+index cd32a53..dc94708 100644
+--- a/gridformat/vtk/xml.hpp
++++ b/gridformat/vtk/xml.hpp
+@@ -925,7 +925,7 @@ class XMLReaderHelper {
+                     _name=e.get_attribute_or(std::string{""}, "Name")
+                 ] (std::string filename) {
+                     return XMLDetail::_read_data_array(_name, [&] () {
+-                        std::ifstream file{filename};
++                        std::ifstream file{filename, std::ios::binary};
+                         file.seekg(_begin);
+                         Serialization result{_nv*sizeof(T)};
+                         XMLDetail::DataArrayReader<T>{file}.read_ascii(_nv, result);
+@@ -954,7 +954,7 @@ class XMLReaderHelper {
+                         _name=e.get_attribute_or(std::string{""}, "Name")
+                     ] (std::string filename) {
+                         return XMLDetail::_read_data_array(_name, [&] () {
+-                            std::ifstream file{filename};
++                            std::ifstream file{filename, std::ios::binary};
+                             XMLDetail::_move_to_data(_loc, file);
+                             return _header_prec.visit([&] <typename H> (const Precision<H>&) {
+                                 Serialization result;
+@@ -1004,7 +1004,7 @@ class XMLReaderHelper {
+     }
+ 
+     std::size_t _deduce_number_of_values(const XMLElement& element) const {
+-        std::ifstream file{_filename};
++        std::ifstream file{_filename, std::ios::binary};
+         XMLDetail::_move_to_data(_stream_location_for(element), file);
+ 
+         if (element.get_attribute("format") == "ascii") {
+diff --git a/gridformat/xml/parser.hpp b/gridformat/xml/parser.hpp
+index 361d582..5a50b72 100644
+--- a/gridformat/xml/parser.hpp
++++ b/gridformat/xml/parser.hpp
+@@ -63,7 +63,7 @@ class XMLParser {
+     , _helper{*_owned}
+     , _element{root_name}
+     , _skip_content{skip_content_parsing} {
+-        _owned->open(filename);
++        _owned->open(filename, std::ios::binary);
+         while (_parse_next_element(_element)) {}
+     }
+ 
