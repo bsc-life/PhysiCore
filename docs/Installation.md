@@ -117,7 +117,6 @@ The following presets are available for different compilers and build types:
 
 #### GCC Presets
 - `gcc-debug` - Debug build with ASAN, LSAN, UBSAN sanitizers
-- `gcc-relwithdebinfo` - Release with debug info + TSAN
 - `gcc-release` - Optimized release build
 
 #### LLVM/Clang Presets
@@ -127,7 +126,6 @@ The following presets are available for different compilers and build types:
 
 #### AppleClang Presets (macOS)
 - `appleclang-debug` - Debug build with sanitizers
-- `appleclang-relwithdebinfo` - Release with debug info + TSAN
 - `appleclang-release` - Optimized release build
 
 #### MSVC Presets (Windows)

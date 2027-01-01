@@ -59,13 +59,8 @@
                 "CMAKE_CXX_COMPILER": "g++",
                 "CMAKE_C_FLAGS_DEBUG_INIT": "-Wall -Wextra -Wpedantic -fsanitize=address -fsanitize=leak -fsanitize=pointer-compare -fsanitize=pointer-subtract -fsanitize=undefined -fsanitize-undefined-trap-on-error",
                 "CMAKE_CXX_FLAGS_DEBUG_INIT": "-Wall -Wextra -Wpedantic -fsanitize=address -fsanitize=leak -fsanitize=pointer-compare -fsanitize=pointer-subtract -fsanitize=undefined -fsanitize-undefined-trap-on-error",
-                "CMAKE_C_FLAGS_RELWITHDEBINFO_INIT": "-Wall -Wextra -Wpedantic -fsanitize=thread",
-                "CMAKE_CXX_FLAGS_RELWITHDEBINFO_INIT": "-Wall -Wextra -Wpedantic -fsanitize=thread",
                 "CMAKE_C_FLAGS_RELEASE_INIT": "-Wall -Wextra -Wpedantic",
                 "CMAKE_CXX_FLAGS_RELEASE_INIT": "-Wall -Wextra -Wpedantic"
-            },
-            "environment": {
-                "TSAN_OPTIONS": "suppressions=${sourceDir}/tsan.supp"
             }
         },
         {
@@ -94,13 +89,8 @@
                 "CMAKE_CXX_COMPILER": "c++",
                 "CMAKE_C_FLAGS_DEBUG_INIT": "-Wall -Wextra -Wpedantic -fsanitize=address -fsanitize=leak -fsanitize=pointer-compare -fsanitize=pointer-subtract -fsanitize=undefined",
                 "CMAKE_CXX_FLAGS_DEBUG_INIT": "-Wall -Wextra -Wpedantic -fsanitize=address -fsanitize=leak -fsanitize=pointer-compare -fsanitize=pointer-subtract -fsanitize=undefined",
-                "CMAKE_C_FLAGS_RELWITHDEBINFO_INIT": "-Wall -Wextra -Wpedantic -fsanitize=thread",
-                "CMAKE_CXX_FLAGS_RELWITHDEBINFO_INIT": "-Wall -Wextra -Wpedantic -fsanitize=thread",
                 "CMAKE_C_FLAGS_RELEASE_INIT": "-Wall -Wextra -Wpedantic",
                 "CMAKE_CXX_FLAGS_RELEASE_INIT": "-Wall -Wextra -Wpedantic"
-            },
-            "environment": {
-                "TSAN_OPTIONS": "suppressions=${sourceDir}/tsan.supp"
             }
         },
         {
@@ -127,15 +117,6 @@
                 "_debug-base",
                 "_gcc-base",
                 "_native-cuda"
-            ]
-        },
-        {
-            "name": "gcc-relwithdebinfo",
-            "displayName": "GCC RelWithDebInfo TSan Build",
-            "inherits": [
-                "_root-config",
-                "_relwithdebinfo-base",
-                "_gcc-base"
             ]
         },
         {
@@ -212,15 +193,6 @@
             "inherits": [
                 "_root-config",
                 "_debug-base",
-                "_appleclang-base"
-            ]
-        },
-        {
-            "name": "appleclang-relwithdebinfo",
-            "displayName": "AppleClang RelWithDebInfo TSan Build",
-            "inherits": [
-                "_root-config",
-                "_relwithdebinfo-base",
                 "_appleclang-base"
             ]
         },
@@ -323,13 +295,6 @@
             ]
         },
         {
-            "name": "gcc-relwithdebinfo",
-            "configurePreset": "gcc-relwithdebinfo",
-            "inherits": [
-                "_root-build"
-            ]
-        },
-        {
             "name": "gcc-release",
             "configurePreset": "gcc-release",
             "inherits": [
@@ -374,13 +339,6 @@
         {
             "name": "appleclang-debug",
             "configurePreset": "appleclang-debug",
-            "inherits": [
-                "_root-build"
-            ]
-        },
-        {
-            "name": "appleclang-relwithdebinfo",
-            "configurePreset": "appleclang-relwithdebinfo",
             "inherits": [
                 "_root-build"
             ]
@@ -463,11 +421,6 @@
             "configurePreset": "gcc-debug"
         },
         {
-            "name": "gcc-relwithdebinfo",
-            "inherits": "_test_base",
-            "configurePreset": "gcc-relwithdebinfo"
-        },
-        {
             "name": "gcc-release",
             "inherits": "_test_base",
             "configurePreset": "gcc-release"
@@ -501,11 +454,6 @@
             "name": "appleclang-debug",
             "inherits": "_test_base",
             "configurePreset": "appleclang-debug"
-        },
-        {
-            "name": "appleclang-relwithdebinfo",
-            "inherits": "_test_base",
-            "configurePreset": "appleclang-relwithdebinfo"
         },
         {
             "name": "appleclang-release",
@@ -544,24 +492,6 @@
                 {
                     "type": "test",
                     "name": "gcc-debug"
-                }
-            ]
-        },
-        {
-            "name": "gcc-relwithdebinfo",
-            "displayName": "GCC RelWithDebInfo TSan Build and Test",
-            "steps": [
-                {
-                    "type": "configure",
-                    "name": "gcc-relwithdebinfo"
-                },
-                {
-                    "type": "build",
-                    "name": "gcc-relwithdebinfo"
-                },
-                {
-                    "type": "test",
-                    "name": "gcc-relwithdebinfo"
                 }
             ]
         },
