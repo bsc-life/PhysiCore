@@ -1,7 +1,6 @@
-#include <omp.h>
-
 #include <gtest/gtest.h>
 
+#include "omp_threads.h"
 #include "openmp_solver.h"
 #include "position_solver.h"
 
@@ -248,8 +247,7 @@ TEST_P(UpdateBasementMembraneTest, SolverRemovesOutOfDomainAgentsBeforeNextItera
 	remaining->radius() = 1;
 	remaining->is_movable() = 1;
 
-	const int max_threads = omp_get_max_threads();
-	omp_set_num_threads(2);
+	const scoped_num_threads threads(2);
 
 	kernels::openmp_solver::openmp_solver solver;
 	solver.initialize(env);
@@ -257,8 +255,6 @@ TEST_P(UpdateBasementMembraneTest, SolverRemovesOutOfDomainAgentsBeforeNextItera
 	{
 		solver.solve(env, 2);
 	}
-
-	omp_set_num_threads(max_threads);
 
 	ASSERT_EQ(env.agents->size(), 1);
 	EXPECT_DOUBLE_EQ(env.agents->get_agent_at(0)->position()[0], -8);
