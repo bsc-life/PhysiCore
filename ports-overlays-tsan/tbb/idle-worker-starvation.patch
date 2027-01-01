@@ -1,0 +1,15 @@
+diff --git a/src/tbb/private_server.cpp b/src/tbb/private_server.cpp
+index fbdbaba..a55525f 100644
+--- a/src/tbb/private_server.cpp
++++ b/src/tbb/private_server.cpp
+@@ -267,7 +267,9 @@ void private_worker::run() noexcept {
+     ::rml::job& j = *my_client.create_one_job();
+     // memory_order_seq_cst to be strictly ordered after thread_monitor::wait on the next iteration
+     while( my_state.load(std::memory_order_seq_cst)!=st_quit ) {
+-        if( my_server.my_slack.load(std::memory_order_acquire)>=0 ) {
++        // Poll with a relaxed load, which takes no lock in TSAN. Acquire only if there may be work.
++        if( my_server.my_slack.load(std::memory_order_relaxed)>=0
++            && my_server.my_slack.load(std::memory_order_acquire)>=0 ) {
+             my_client.process(j);
+         } else if( my_server.try_insert_in_asleep_list(*this) ) {
+             my_thread_monitor.wait();
