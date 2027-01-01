@@ -1,19 +1,19 @@
 #include <algorithm>
 #include <array>
-#include <omp.h>
 #include <set>
 #include <stdexcept>
 #include <vector>
 
 #include <gtest/gtest.h>
 
+#include "omp_threads.h"
 #include "random.h"
 
 using physicore::real_t;
 using physicore::thread_random_generators;
 
 namespace {
-constexpr int kThreads = 4;
+constexpr int kThreads = threads_or_serial(4);
 constexpr int kDraws = 8;
 
 // Numbers drawn by each thread of one parallel region
@@ -24,8 +24,7 @@ std::vector<std::array<real_t, kDraws>> draw(thread_random_generators& generator
 #pragma omp parallel num_threads(threads)
 	{
 		auto& rng = generators.local();
-		std::ranges::generate(numbers[static_cast<std::size_t>(omp_get_thread_num())],
-							  [&rng] { return rng.uniform(); });
+		std::ranges::generate(numbers[static_cast<std::size_t>(get_thread_num())], [&rng] { return rng.uniform(); });
 	}
 
 	return numbers;
@@ -38,11 +37,7 @@ std::size_t distinct_streams(const std::vector<std::array<real_t, kDraws>>& numb
 
 class RandomTest : public ::testing::Test
 {
-	int max_threads = omp_get_max_threads();
-
-protected:
-	void SetUp() override { omp_set_num_threads(kThreads); }
-	void TearDown() override { omp_set_num_threads(max_threads); }
+	const scoped_num_threads threads { kThreads };
 };
 } // namespace
 
@@ -100,7 +95,7 @@ TEST_F(RandomTest, IdleThreadsKeepTheirSequences)
 
 TEST_F(RandomTest, MoreThreadsThanAtSeedingAreRejected)
 {
-	omp_set_num_threads(1);
+	const scoped_num_threads single(1);
 	thread_random_generators generators;
 
 	int rejected = 0;

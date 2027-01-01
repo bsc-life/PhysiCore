@@ -1,8 +1,8 @@
 #include <algorithm>
-#include <omp.h>
 
 #include <gtest/gtest.h>
 
+#include "omp_threads.h"
 #include "openmp_solver.h"
 #include "position_solver.h"
 
@@ -202,14 +202,11 @@ TEST(UpdateSpringAttachmentsTest, RandomSeedDeterminesAttachments)
 		return attached;
 	};
 
-	const int max_threads = omp_get_max_threads();
-	omp_set_num_threads(4);
+	const scoped_num_threads threads(4);
 
 	const auto attached = attach(1);
 	EXPECT_EQ(attached, attach(1));
 	EXPECT_NE(attached, attach(2));
-
-	omp_set_num_threads(max_threads);
 
 	// Each of the 4 threads processes a quarter of the pairs and must not repeat the numbers of another thread
 	constexpr std::ptrdiff_t chunk = pairs_count / 4;
