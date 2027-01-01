@@ -218,8 +218,9 @@ public:
 };
 
 template <index_t dims>
-void update_motility_single(index_t i, real_t time_step, real_t* PHYSICORE_RESTRICT motility_vector,
-							real_t* PHYSICORE_RESTRICT velocity, const real_t* PHYSICORE_RESTRICT persistence_time,
+void update_motility_single(random_generator& rng, index_t i, real_t time_step,
+							real_t* PHYSICORE_RESTRICT motility_vector, real_t* PHYSICORE_RESTRICT velocity,
+							const real_t* PHYSICORE_RESTRICT persistence_time,
 							const real_t* PHYSICORE_RESTRICT migration_bias,
 							real_t* PHYSICORE_RESTRICT migration_bias_direction,
 							const std::uint8_t* PHYSICORE_RESTRICT restrict_to_2d,
@@ -230,11 +231,11 @@ void update_motility_single(index_t i, real_t time_step, real_t* PHYSICORE_RESTR
 	if (is_motile[i] == 0)
 		return;
 
-	if (physicore::random::uniform() < time_step / persistence_time[i])
+	if (rng.uniform() < time_step / persistence_time[i])
 	{
 		std::array<real_t, dims> random_walk {};
 
-		position_helper<dims>::random_walk(restrict_to_2d[i] != 0, random_walk.data());
+		position_helper<dims>::random_walk(rng, restrict_to_2d[i] != 0, random_walk.data());
 
 		if (update_migration_bias_direction_f[i])
 		{
@@ -251,8 +252,9 @@ void update_motility_single(index_t i, real_t time_step, real_t* PHYSICORE_RESTR
 }
 
 template <index_t dims>
-void update_motility_internal(index_t agents_count, real_t time_step, real_t* PHYSICORE_RESTRICT motility_vector,
-							  real_t* PHYSICORE_RESTRICT velocity, const real_t* PHYSICORE_RESTRICT persistence_time,
+void update_motility_internal(random_generator& rng, index_t agents_count, real_t time_step,
+							  real_t* PHYSICORE_RESTRICT motility_vector, real_t* PHYSICORE_RESTRICT velocity,
+							  const real_t* PHYSICORE_RESTRICT persistence_time,
 							  const real_t* PHYSICORE_RESTRICT migration_bias,
 							  real_t* PHYSICORE_RESTRICT migration_bias_direction,
 							  const std::uint8_t* PHYSICORE_RESTRICT restrict_to_2d,
@@ -263,7 +265,7 @@ void update_motility_internal(index_t agents_count, real_t time_step, real_t* PH
 #pragma omp for
 	for (index_t i = 0; i < agents_count; i++)
 	{
-		update_motility_single<dims>(i, time_step, motility_vector, velocity, persistence_time, migration_bias,
+		update_motility_single<dims>(rng, i, time_step, motility_vector, velocity, persistence_time, migration_bias,
 									 migration_bias_direction, restrict_to_2d, is_motile, migration_speed,
 									 update_migration_bias_direction_f);
 	}
@@ -345,8 +347,8 @@ void attach_if_missing(std::vector<std::pair<index_t, bool>>& springs, index_t o
 		springs.emplace_back(other_cell_index, false);
 }
 
-void update_spring_attachments_internal(index_t agents_count, real_t time_step, index_t cell_defs_count,
-										const real_t* PHYSICORE_RESTRICT detachment_rate,
+void update_spring_attachments_internal(random_generator& rng, index_t agents_count, real_t time_step,
+										index_t cell_defs_count, const real_t* PHYSICORE_RESTRICT detachment_rate,
 										const real_t* PHYSICORE_RESTRICT attachment_rate,
 										const real_t* PHYSICORE_RESTRICT cell_adhesion_affinities,
 										const index_t* PHYSICORE_RESTRICT maximum_number_of_attachments,
@@ -363,7 +365,7 @@ void update_spring_attachments_internal(index_t agents_count, real_t time_step, 
 			if (springs[this_cell_index][j].second)
 				continue;
 
-			if (physicore::random::uniform() <= detachment_rate[this_cell_index] * time_step)
+			if (rng.uniform() <= detachment_rate[this_cell_index] * time_step)
 			{
 #pragma omp critical
 				{
@@ -418,7 +420,7 @@ void update_spring_attachments_internal(index_t agents_count, real_t time_step, 
 
 			const real_t attachment_prob_r = attachment_rate[other_cell_index] * time_step * affinity_r;
 
-			if (physicore::random::uniform() <= attachment_prob_l || physicore::random::uniform() <= attachment_prob_r)
+			if (rng.uniform() <= attachment_prob_l || rng.uniform() <= attachment_prob_r)
 			{
 #pragma omp critical
 				{
@@ -475,6 +477,7 @@ void position_solver::initialize(environment& e)
 		throw std::invalid_argument("The mechanics voxel size must be positive");
 
 	partitioner.initialize(e.mechanics_voxel_size, e.mesh);
+	random_generators.set_seed(e.random_seed);
 }
 
 std::vector<index_t> position_solver::get_agents_in_voxel(std::array<index_t, 3> voxel_position) const
@@ -589,25 +592,26 @@ void position_solver::update_cell_neighbors(environment& e)
 void position_solver::update_motility(environment& e)
 {
 	auto& data = retrieve_agent_data(*e.agents);
+	random_generator& rng = random_generators.local();
 
 	if (data.base_data.dims == 1)
 		update_motility_internal<1>(
-			data.agents_count, e.mechanics_timestep, data.motility_data.motility_vector.data(), data.velocity.data(),
-			data.motility_data.persistence_time.data(), data.motility_data.migration_bias.data(),
+			rng, data.agents_count, e.mechanics_timestep, data.motility_data.motility_vector.data(),
+			data.velocity.data(), data.motility_data.persistence_time.data(), data.motility_data.migration_bias.data(),
 			data.motility_data.migration_bias_direction.data(), data.motility_data.restrict_to_2d.data(),
 			data.motility_data.is_motile.data(), data.motility_data.migration_speed.data(),
 			data.motility_data.migration_bias_functors.data());
 	else if (data.base_data.dims == 2)
 		update_motility_internal<2>(
-			data.agents_count, e.mechanics_timestep, data.motility_data.motility_vector.data(), data.velocity.data(),
-			data.motility_data.persistence_time.data(), data.motility_data.migration_bias.data(),
+			rng, data.agents_count, e.mechanics_timestep, data.motility_data.motility_vector.data(),
+			data.velocity.data(), data.motility_data.persistence_time.data(), data.motility_data.migration_bias.data(),
 			data.motility_data.migration_bias_direction.data(), data.motility_data.restrict_to_2d.data(),
 			data.motility_data.is_motile.data(), data.motility_data.migration_speed.data(),
 			data.motility_data.migration_bias_functors.data());
 	else if (data.base_data.dims == 3)
 		update_motility_internal<3>(
-			data.agents_count, e.mechanics_timestep, data.motility_data.motility_vector.data(), data.velocity.data(),
-			data.motility_data.persistence_time.data(), data.motility_data.migration_bias.data(),
+			rng, data.agents_count, e.mechanics_timestep, data.motility_data.motility_vector.data(),
+			data.velocity.data(), data.motility_data.persistence_time.data(), data.motility_data.migration_bias.data(),
 			data.motility_data.migration_bias_direction.data(), data.motility_data.restrict_to_2d.data(),
 			data.motility_data.is_motile.data(), data.motility_data.migration_speed.data(),
 			data.motility_data.migration_bias_functors.data());
@@ -641,12 +645,13 @@ void position_solver::update_spring_attachments(environment& e)
 
 	auto& data = retrieve_agent_data(*e.agents);
 	const index_t dims = data.base_data.dims;
+	random_generator& rng = random_generators.local();
 
 	update_spring_attachments_internal(
-		data.agents_count, e.mechanics_timestep, data.agent_types_count, data.mechanics_data.detachment_rate.data(),
-		data.mechanics_data.attachment_rate.data(), data.mechanics_data.cell_adhesion_affinities.data(),
-		data.mechanics_data.maximum_number_of_attachments.data(), data.state_data.agent_type_index.data(),
-		data.state_data.neighbors.data(), data.state_data.springs.data());
+		rng, data.agents_count, e.mechanics_timestep, data.agent_types_count,
+		data.mechanics_data.detachment_rate.data(), data.mechanics_data.attachment_rate.data(),
+		data.mechanics_data.cell_adhesion_affinities.data(), data.mechanics_data.maximum_number_of_attachments.data(),
+		data.state_data.agent_type_index.data(), data.state_data.neighbors.data(), data.state_data.springs.data());
 
 	if (dims == 1)
 		spring_contract_function<1>(

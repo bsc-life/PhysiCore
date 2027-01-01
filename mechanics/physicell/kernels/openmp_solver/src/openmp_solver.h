@@ -14,7 +14,6 @@ class openmp_solver : public solver, private generic_agent_solver<mechanical_age
 
 public:
 	void initialize(environment& e) override;
-	void set_random_seed(unsigned int seed) override;
 	void solve(environment& e, index_t iterations) override;
 	std::vector<index_t> get_agents_in_voxel(std::array<index_t, 3> voxel_position) const override;
 	void compute_velocities(environment& e) override;

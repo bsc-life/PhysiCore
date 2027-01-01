@@ -17,8 +17,6 @@ environment::environment(const cartesian_mesh& mesh, index_t agent_types_count, 
 
 void environment::run_single_timestep() { solver->solve(*this, 1); }
 
-void environment::set_random_seed(unsigned int seed) { solver->set_random_seed(seed); }
-
 void environment::compute_velocities() { solver->compute_velocities(*this); }
 
 void environment::compute_spring_attachments() { solver->compute_spring_attachments(*this); }

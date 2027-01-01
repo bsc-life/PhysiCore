@@ -60,9 +60,9 @@ struct position_helper<1>
 		velocity[0] += force * difference[0];
 	}
 
-	static void random_walk(bool /*unused*/, real_t* PHYSICORE_RESTRICT walk)
+	static void random_walk(random_generator& rng, bool /*unused*/, real_t* PHYSICORE_RESTRICT walk)
 	{
-		const real_t rand = random::uniform();
+		const real_t rand = rng.uniform();
 		walk[0] = rand < 0.5 ? -1 : 1;
 	}
 
@@ -138,9 +138,9 @@ struct position_helper<2>
 		velocity[1] += force * difference[1];
 	}
 
-	static void random_walk(bool /*unused*/, real_t* PHYSICORE_RESTRICT walk)
+	static void random_walk(random_generator& rng, bool /*unused*/, real_t* PHYSICORE_RESTRICT walk)
 	{
-		const real_t theta = random::uniform(0, 2 * std::numbers::pi_v<real_t>);
+		const real_t theta = rng.uniform(0, 2 * std::numbers::pi_v<real_t>);
 		walk[0] = std::cos(theta);
 		walk[1] = std::sin(theta);
 	}
@@ -237,17 +237,17 @@ struct position_helper<3>
 		velocity[2] += force * difference[2];
 	}
 
-	static void random_walk(bool restrict_to_2d, real_t* PHYSICORE_RESTRICT walk)
+	static void random_walk(random_generator& rng, bool restrict_to_2d, real_t* PHYSICORE_RESTRICT walk)
 	{
 		if (restrict_to_2d)
 		{
-			position_helper<2>::random_walk(true, walk);
+			position_helper<2>::random_walk(rng, true, walk);
 			walk[2] = 0;
 		}
 		else
 		{
-			const real_t theta = random::uniform(0, 2 * std::numbers::pi_v<real_t>);
-			const real_t z = random::uniform(-1, 1);
+			const real_t theta = rng.uniform(0, 2 * std::numbers::pi_v<real_t>);
+			const real_t z = rng.uniform(-1, 1);
 			const real_t r = std::sqrt(1 - z * z);
 
 			walk[0] = std::cos(theta) * r;

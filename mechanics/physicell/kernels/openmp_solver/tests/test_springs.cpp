@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <omp.h>
 
 #include <gtest/gtest.h>
 
@@ -189,19 +190,26 @@ TEST(UpdateSpringAttachmentsTest, RandomSeedDeterminesAttachments)
 		for (index_t i = 0; i < pairs_count; ++i)
 			env.add_neighbor(2 * i, 2 * i + 1);
 
-		env.set_random_seed(seed);
-#pragma omp parallel num_threads(4)
+		env.random_seed = seed;
+		env.solver->initialize(env);
+#pragma omp parallel
 		env.compute_spring_attachments();
 
 		std::vector<bool> attached;
+		attached.reserve(pairs_count);
 		for (index_t i = 0; i < pairs_count; ++i)
 			attached.push_back(!agent_retriever().retrieve_agent_data(*env.agents).state_data.springs[2 * i].empty());
 		return attached;
 	};
 
+	const int max_threads = omp_get_max_threads();
+	omp_set_num_threads(4);
+
 	const auto attached = attach(1);
 	EXPECT_EQ(attached, attach(1));
 	EXPECT_NE(attached, attach(2));
+
+	omp_set_num_threads(max_threads);
 
 	// Each of the 4 threads processes a quarter of the pairs and must not repeat the numbers of another thread
 	constexpr std::ptrdiff_t chunk = pairs_count / 4;

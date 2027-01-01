@@ -31,6 +31,33 @@ public:
 	void serialize_state(real_t /*current_time*/) override {}
 };
 
+// An environment with a single agent that changes its direction randomly in every step
+class random_walker
+{
+	environment env;
+	kernels::openmp_solver::position_solver solver;
+	mechanical_agent_interface* agent;
+
+public:
+	explicit random_walker(unsigned int seed)
+		: env({ 2, { 0, 0, 0 }, { 10, 10, 10 }, { 1, 1, 1 } }, 1, 1, 0.1), agent(env.agents->create())
+	{
+		agent->migration_speed() = 1;
+		agent->persistence_time() = 0;
+		agent->migration_bias() = 0;
+		agent->is_motile() = 1;
+
+		env.random_seed = seed;
+		solver.initialize(env);
+	}
+
+	real_t step()
+	{
+		solver.update_motility(env);
+		return agent->motility_vector()[0];
+	}
+};
+
 mechanical_agent_interface* setup_chemotaxis_environment(environment& env,
 														 std::shared_ptr<mock_diffusion_interface>& diffusion)
 {
@@ -289,6 +316,25 @@ TEST(UpdateMotilityTest, RandomWalk3DRespectsRestrictTo2DPerAgent)
 			EXPECT_NE(motility[2], 0) << "unrestricted agent " << i;
 
 		EXPECT_NEAR(std::hypot(motility[0], motility[1], motility[2]), speed, 1e-9) << "agent " << i;
+	}
+}
+
+TEST(UpdateMotilityTest, EnvironmentsDoNotShareRandomNumbers)
+{
+	constexpr int steps = 8;
+
+	random_walker alone(1);
+	random_walker same_seed(1);
+	random_walker other_seed(2);
+
+	for (int i = 0; i < steps; ++i)
+	{
+		const real_t expected = alone.step();
+
+		// Neither other environments nor their initialization affect the numbers
+		EXPECT_NE(other_seed.step(), expected) << "step " << i;
+		random_walker(3).step();
+		EXPECT_EQ(same_seed.step(), expected) << "step " << i;
 	}
 }
 

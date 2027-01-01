@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <cassert>
 
-#include "random.h"
-
 namespace physicore::mechanics::physicell::kernels::openmp_solver {
 
 namespace {
@@ -17,8 +15,6 @@ void validate_pair([[maybe_unused]] const environment& e, [[maybe_unused]] index
 } // namespace
 
 void openmp_solver::initialize(environment& e) { mechanics_position_solver.initialize(e); }
-
-void openmp_solver::set_random_seed(unsigned int seed) { random::set_seed(seed); }
 
 std::vector<index_t> openmp_solver::get_agents_in_voxel(std::array<index_t, 3> voxel_position) const
 {

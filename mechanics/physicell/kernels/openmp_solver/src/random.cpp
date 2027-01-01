@@ -1,17 +1,12 @@
 #include "random.h"
 
-#include <atomic>
-#include <cstdint>
-#include <random>
+#include <stdexcept>
 
 #ifdef _OPENMP
 	#include <omp.h>
 #endif
 
 namespace {
-std::atomic<unsigned int> current_seed { 0 };
-std::atomic<std::uint64_t> seed_version { 1 };
-
 unsigned int thread_index()
 {
 #ifdef _OPENMP
@@ -21,38 +16,51 @@ unsigned int thread_index()
 #endif
 }
 
-// Each thread seeds its generator when it first draws a number after a seed change. The seed therefore applies to
-// all threads, including those that did not exist when it was set.
-std::mt19937& thread_local_generator()
+unsigned int max_threads_count()
 {
-	static thread_local std::mt19937 generator;
-	static thread_local std::uint64_t generator_version = 0;
-
-	const std::uint64_t version = seed_version.load(std::memory_order_acquire);
-	if (generator_version != version)
-	{
-		std::seed_seq sequence { current_seed.load(std::memory_order_relaxed), thread_index() };
-		generator.seed(sequence);
-		generator_version = version;
-	}
-	return generator;
+#ifdef _OPENMP
+	return static_cast<unsigned int>(omp_get_max_threads());
+#else
+	return 1;
+#endif
 }
 } // namespace
 
-physicore::real_t physicore::random::uniform(const physicore::real_t min, const physicore::real_t max)
+physicore::random_generator::random_generator(unsigned int seed, unsigned int stream)
+{
+	std::seed_seq sequence { seed, stream };
+	engine.seed(sequence);
+}
+
+physicore::real_t physicore::random_generator::uniform(const physicore::real_t min, const physicore::real_t max)
 {
 	std::uniform_real_distribution<physicore::real_t> distribution(min, max);
-	return distribution(thread_local_generator());
+	return distribution(engine);
 }
 
-physicore::real_t physicore::random::normal(const physicore::real_t mean, const physicore::real_t std)
+physicore::real_t physicore::random_generator::normal(const physicore::real_t mean, const physicore::real_t std)
 {
 	std::normal_distribution<physicore::real_t> distribution(mean, std);
-	return distribution(thread_local_generator());
+	return distribution(engine);
 }
 
-void physicore::random::set_seed(unsigned int seed)
+physicore::thread_random_generators::thread_random_generators(unsigned int seed) { set_seed(seed); }
+
+void physicore::thread_random_generators::set_seed(unsigned int seed)
 {
-	current_seed.store(seed, std::memory_order_relaxed);
-	seed_version.fetch_add(1, std::memory_order_release);
+	const unsigned int count = max_threads_count();
+
+	generators.clear();
+	generators.reserve(count);
+	for (unsigned int stream = 0; stream < count; ++stream)
+		generators.emplace_back(seed, stream);
+}
+
+physicore::random_generator& physicore::thread_random_generators::local()
+{
+	const unsigned int index = thread_index();
+	if (index >= generators.size())
+		throw std::out_of_range("The solver runs on more threads than were available when it was initialized");
+
+	return generators[index];
 }

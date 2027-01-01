@@ -26,9 +26,8 @@ public:
 	solver& operator=(solver&&) = delete;
 
 	// Call before solving or invoking mechanics stages for the environment.
+	// The OpenMP solver must not run on more threads than omp_get_max_threads() returns at the time of this call.
 	virtual void initialize(environment& e) = 0;
-
-	virtual void set_random_seed(unsigned int seed) = 0;
 
 	virtual void solve(environment& e, index_t iterations) = 0;
 

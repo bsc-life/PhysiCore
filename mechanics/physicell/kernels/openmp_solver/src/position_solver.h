@@ -4,12 +4,14 @@
 #include <physicell/environment.h>
 
 #include "grid_space_partitioner.h"
+#include "random.h"
 
 namespace physicore::mechanics::physicell::kernels::openmp_solver {
 
 class position_solver : private generic_agent_solver<mechanical_agent>
 {
 	grid_space_partitioner partitioner;
+	thread_random_generators random_generators;
 
 public:
 	void initialize(environment& e);
