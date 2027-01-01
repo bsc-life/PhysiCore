@@ -65,15 +65,16 @@ target_link_libraries(mechanics.physicell_iface
                       INTERFACE common reactions-diffusion.interface)
 
 find_package(pugixml CONFIG REQUIRED)
-find_package(VTK CONFIG REQUIRED)
 
 target_link_libraries(mechanics.physicell_internal_iface
-                      INTERFACE pugixml::pugixml VTK::IOXML)
+                      INTERFACE pugixml::pugixml)
 
 target_link_libraries(
   mechanics.physicell
   PRIVATE mechanics.physicell_internal_iface
   PUBLIC common)
+
+physicore_use_vtk_writer(mechanics.physicell)
 
 if(NOT BUILD_SHARED_LIBS)
   target_compile_definitions(mechanics.physicell PUBLIC PHYSICELL_STATIC_DEFINE)

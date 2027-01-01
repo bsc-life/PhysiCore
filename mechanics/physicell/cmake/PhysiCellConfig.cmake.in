@@ -6,7 +6,6 @@ include(CMakeFindDependencyMacro)
 # For shared builds, dependencies are embedded in the shared library
 if(NOT @BUILD_SHARED_LIBS@)
   # Core dependencies for main BioFVM library
-  find_dependency(VTK CONFIG)
   find_dependency(pugixml CONFIG)
 
   # OpenMP solver dependencies

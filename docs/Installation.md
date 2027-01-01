@@ -40,12 +40,12 @@ PhysiCore is tested and supported on:
 PhysiCore uses vcpkg in manifest mode to manage its dependencies. The following libraries are automatically installed during the first build:
 
 - **cccl** - NVIDIA Thrust library for TBB and CUDA backends (not on macOS)
+- **gridformat** - Header-only library for writing VTK files for visualization
 - **gtest** - Google Test framework for unit testing
 - **highway** - Vendor-agnostic SIMD vectorization library
 - **noarr-structures** - Memory layouts library for efficient data access patterns
 - **pugixml** - Lightweight XML parser for configuration files
 - **tbb** - Intel Threading Building Blocks for parallelism (not on macOS)
-- **vtk-ioxml** - VTK I/O library for serialization and visualization output
 
 Dependencies are specified in `vcpkg.json` and automatically resolved during the CMake configure step.
 

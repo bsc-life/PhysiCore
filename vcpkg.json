@@ -4,6 +4,7 @@
       "name": "cccl",
       "platform": "!osx"
     },
+    "gridformat",
     "gtest",
     "highway",
     "noarr-structures",
@@ -11,7 +12,6 @@
     {
       "name": "tbb",
       "platform": "!osx"
-    },
-    "vtk-ioxml"
+    }
   ]
 }

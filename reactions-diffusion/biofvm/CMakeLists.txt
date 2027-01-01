@@ -57,16 +57,17 @@ target_link_libraries(reactions-diffusion.biofvm_internal_iface
 target_link_libraries(reactions-diffusion.biofvm_iface
                       INTERFACE common reactions-diffusion.interface)
 
-find_package(VTK CONFIG REQUIRED)
 find_package(pugixml CONFIG REQUIRED)
 
 target_link_libraries(reactions-diffusion.biofvm_internal_iface
-                      INTERFACE VTK::IOXML pugixml::pugixml)
+                      INTERFACE pugixml::pugixml)
 
 target_link_libraries(
   reactions-diffusion.biofvm
   PRIVATE reactions-diffusion.biofvm_internal_iface
   PUBLIC common reactions-diffusion.interface)
+
+physicore_use_vtk_writer(reactions-diffusion.biofvm)
 
 if(NOT BUILD_SHARED_LIBS)
   target_compile_definitions(reactions-diffusion.biofvm

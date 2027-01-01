@@ -1,9 +1,15 @@
-#include <vtkPointData.h>
-#include <vtkXMLUnstructuredGridReader.h>
+
+#include <array>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <string>
+#include <vector>
 
 #include <gmock/gmock.h>
 
 #include "vtk_agents_serializer.h"
+#include "vtk_reader.h"
 
 using namespace physicore;
 using namespace physicore::mechanics::physicell;
@@ -63,44 +69,23 @@ std::unique_ptr<environment> make_single_agent_environment()
 	return env;
 }
 
-vtkRealArray* arr(vtkPointData* point_data, const char* name)
+void expect_scalar(const vtk_reader::data_arrays& point_data, const std::string& name, real_t value)
 {
-	auto* array = vtkRealArray::SafeDownCast(point_data->GetArray(name));
-	if (!array)
-	{
-		ADD_FAILURE() << "Missing array: " << name;
-	}
-	return array;
+	ASSERT_TRUE(point_data.contains(name)) << "Missing array: " << name;
+	EXPECT_EQ(point_data.at(name).components, 1);
+	EXPECT_DOUBLE_EQ(point_data.at(name).at(0), value);
 }
 
-void expect_scalar(vtkPointData* point_data, const char* name, double value)
+void expect_vec3(const vtk_reader::data_arrays& point_data, const std::string& name,
+				 const std::array<real_t, 3>& expected)
 {
-	auto* array = arr(point_data, name);
-	ASSERT_NE(array, nullptr);
-	EXPECT_DOUBLE_EQ(array->GetTuple1(0), value);
+	ASSERT_TRUE(point_data.contains(name)) << "Missing array: " << name;
+	EXPECT_EQ(point_data.at(name).components, 3);
+	for (index_t d = 0; d < 3; ++d)
+		EXPECT_DOUBLE_EQ(point_data.at(name).at(0, d), expected[d]);
 }
 
-void expect_vec3(vtkPointData* point_data, const char* name, const std::array<double, 3>& expected)
-{
-	std::array<double, 3> tuple {};
-	auto* array = arr(point_data, name);
-	ASSERT_NE(array, nullptr);
-	array->GetTuple(0, tuple.data());
-	EXPECT_DOUBLE_EQ(tuple[0], expected[0]);
-	EXPECT_DOUBLE_EQ(tuple[1], expected[1]);
-	EXPECT_DOUBLE_EQ(tuple[2], expected[2]);
-}
-
-void expect_point_at(vtkUnstructuredGrid* grid, const std::array<double, 3>& expected)
-{
-	std::array<double, 3> pos {};
-	grid->GetPoint(0, pos.data());
-	EXPECT_DOUBLE_EQ(pos[0], expected[0]);
-	EXPECT_DOUBLE_EQ(pos[1], expected[1]);
-	EXPECT_DOUBLE_EQ(pos[2], expected[2]);
-}
-
-void assert_mechanics(vtkPointData* point_data)
+void assert_mechanics(const vtk_reader::data_arrays& point_data)
 {
 	expect_scalar(point_data, "radius", 4.5);
 	expect_scalar(point_data, "cell_cell_adhesion_strength", 0.2);
@@ -114,7 +99,7 @@ void assert_mechanics(vtkPointData* point_data)
 	expect_scalar(point_data, "detachment_rate", 0.8);
 }
 
-void assert_motility(vtkPointData* point_data)
+void assert_motility(const vtk_reader::data_arrays& point_data)
 {
 	expect_scalar(point_data, "is_motile", 1.0);
 	expect_scalar(point_data, "persistence_time", 5.5);
@@ -125,14 +110,14 @@ void assert_motility(vtkPointData* point_data)
 	expect_scalar(point_data, "chemotaxis_direction", 2.0);
 }
 
-void assert_state(vtkPointData* point_data)
+void assert_state(const vtk_reader::data_arrays& point_data)
 {
 	expect_scalar(point_data, "simple_pressure", 12.0);
 	expect_scalar(point_data, "cell_definition_index", 1.0);
 	expect_scalar(point_data, "is_movable", 1.0);
 }
 
-void assert_vectors(vtkPointData* point_data)
+void assert_vectors(const vtk_reader::data_arrays& point_data)
 {
 	expect_vec3(point_data, "velocity", { 0.1, 0.2, 0.3 });
 	expect_vec3(point_data, "previous_velocity", { 0.4, 0.5, 0.6 });
@@ -140,7 +125,7 @@ void assert_vectors(vtkPointData* point_data)
 	expect_vec3(point_data, "motility_vector", { 1.0, 2.0, 3.0 });
 }
 
-void assert_affinities(vtkPointData* point_data)
+void assert_affinities(const vtk_reader::data_arrays& point_data)
 {
 	expect_scalar(point_data, "immune_cell_adhesion_affinity", 0.25);
 	expect_scalar(point_data, "cell_type_1_cell_adhesion_affinity", 0.5);
@@ -212,17 +197,11 @@ TEST_F(VtkMechanicsAgentsSerializerTest, SerializeSingleAgentWritesExpectedArray
 	auto vtk_dir = test_output_dir / "vtk_mechanics_agents";
 	auto vtu_file = vtk_dir / "mechanics_agents_000000.vtu";
 
-	auto reader = vtkSmartPointer<vtkXMLUnstructuredGridReader>::New();
-	reader->SetFileName(vtu_file.string().c_str());
-	reader->Update();
+	const auto grid = vtk_reader::read_points(vtu_file);
+	ASSERT_EQ(grid.positions.size(), 1);
+	EXPECT_EQ(grid.positions[0], (std::array<real_t, 3> { 1, 2, 3 }));
 
-	auto* grid = reader->GetOutput();
-	ASSERT_NE(grid, nullptr);
-	EXPECT_EQ(grid->GetNumberOfPoints(), 1);
-	expect_point_at(grid, { 1.0, 2.0, 3.0 });
-
-	auto* point_data = grid->GetPointData();
-	ASSERT_NE(point_data, nullptr);
+	const auto& point_data = grid.point_data;
 
 	assert_mechanics(point_data);
 	assert_motility(point_data);
@@ -269,47 +248,27 @@ TEST_F(VtkMechanicsAgentsSerializerTest, SerializeMultipleAgentsWritesAllData)
 
 	auto vtu_file = test_output_dir / "vtk_mechanics_agents" / "mechanics_agents_000000.vtu";
 
-	auto reader = vtkSmartPointer<vtkXMLUnstructuredGridReader>::New();
-	reader->SetFileName(vtu_file.string().c_str());
-	reader->Update();
+	const auto grid = vtk_reader::read_points(vtu_file);
+	ASSERT_EQ(grid.positions.size(), agent_count);
 
-	auto* grid = reader->GetOutput();
-	ASSERT_NE(grid, nullptr);
-	EXPECT_EQ(grid->GetNumberOfPoints(), agent_count);
-
-	auto* point_data = grid->GetPointData();
-	ASSERT_NE(point_data, nullptr);
-
-	auto get_arr = [&](const char* name) -> vtkRealArray* {
-		auto* array = vtkRealArray::SafeDownCast(point_data->GetArray(name));
-		if (!array)
-		{
-			ADD_FAILURE() << "Missing array: " << name;
-			return nullptr;
-		}
-		return array;
-	};
+	const auto& point_data = grid.point_data;
 
 	for (int i = 0; i < agent_count; ++i)
 	{
-		std::array<double, 3> pos {};
-		grid->GetPoint(i, pos.data());
+		const auto& pos = grid.positions[i];
 		EXPECT_DOUBLE_EQ(pos[0], 1.0 + i);
 		EXPECT_DOUBLE_EQ(pos[1], 2.0 + i);
 		EXPECT_DOUBLE_EQ(pos[2], 3.0 + i);
 
-		EXPECT_DOUBLE_EQ(get_arr("radius")->GetTuple1(i), 1.0 + i);
-		EXPECT_DOUBLE_EQ(get_arr("cell_definition_index")->GetTuple1(i), i);
-		EXPECT_DOUBLE_EQ(get_arr("typeA_cell_adhesion_affinity")->GetTuple1(i), 0.1 * (i + 1));
-		EXPECT_DOUBLE_EQ(get_arr("typeB_cell_adhesion_affinity")->GetTuple1(i), 0.2 * (i + 1));
-		EXPECT_DOUBLE_EQ(get_arr("S1_chemotactic_sensitivity")->GetTuple1(i), 0.01 * (i + 1));
-		EXPECT_DOUBLE_EQ(get_arr("S2_chemotactic_sensitivity")->GetTuple1(i), 0.02 * (i + 1));
+		EXPECT_DOUBLE_EQ(point_data.at("radius").at(i), 1.0 + i);
+		EXPECT_DOUBLE_EQ(point_data.at("cell_definition_index").at(i), i);
+		EXPECT_DOUBLE_EQ(point_data.at("typeA_cell_adhesion_affinity").at(i), 0.1 * (i + 1));
+		EXPECT_DOUBLE_EQ(point_data.at("typeB_cell_adhesion_affinity").at(i), 0.2 * (i + 1));
+		EXPECT_DOUBLE_EQ(point_data.at("S1_chemotactic_sensitivity").at(i), 0.01 * (i + 1));
+		EXPECT_DOUBLE_EQ(point_data.at("S2_chemotactic_sensitivity").at(i), 0.02 * (i + 1));
 
-		std::array<double, 3> vel {};
-		get_arr("velocity")->GetTuple(i, vel.data());
-		EXPECT_DOUBLE_EQ(vel[0], 0.1 * (i + 1));
-		EXPECT_DOUBLE_EQ(vel[1], 0.2 * (i + 1));
-		EXPECT_DOUBLE_EQ(vel[2], 0.3 * (i + 1));
+		for (index_t d = 0; d < 3; ++d)
+			EXPECT_DOUBLE_EQ(point_data.at("velocity").at(i, d), 0.1 * (d + 1) * (i + 1));
 	}
 }
 
