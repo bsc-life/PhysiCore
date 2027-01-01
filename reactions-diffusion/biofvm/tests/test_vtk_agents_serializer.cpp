@@ -26,8 +26,9 @@ class VtkAgentsSerializerTest : public ::testing::Test
 protected:
 	void SetUp() override
 	{
-		// Create a temporary output directory for tests
-		test_output_dir = std::filesystem::temp_directory_path() / "vtk_agents_serializer_test";
+		// Tests can run in parallel, so each of them needs its own directory.
+		const std::string test_name = ::testing::UnitTest::GetInstance()->current_test_info()->name();
+		test_output_dir = std::filesystem::temp_directory_path() / ("vtk_agents_serializer_test_" + test_name);
 		std::filesystem::create_directories(test_output_dir);
 
 		// Clean up any existing files
