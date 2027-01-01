@@ -37,6 +37,8 @@ Optimizations:
 - Aligned memory for x dimension (tunable by 'alignment_size')
 - Better temporal locality of memory accesses - sx plane is divided into smaller tiles (tunable by 'xs_tile_size') and
 y/z dimensions are solved alongside tiled xs dimension
+- Several rows and substrates of the x dimension are solved together, because each of them is a chain of dependent
+operations
 */
 
 namespace physicore::reactions_diffusion::biofvm::kernels::openmp_solver {
