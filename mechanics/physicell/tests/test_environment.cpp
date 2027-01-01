@@ -55,6 +55,7 @@ TEST_F(EnvironmentTest, ConstructorInitializesEnvironment)
 {
 	const environment env({ 3, { -100, -100, -100 }, { 100, 100, 100 }, { 20, 20, 20 } }, 2, 3, 0.1);
 	EXPECT_DOUBLE_EQ(env.mechanics_timestep, 0.1);
+	EXPECT_EQ(env.mechanics_voxel_size, 30);
 	EXPECT_TRUE(env.automated_spring_adhesion);
 	EXPECT_TRUE(env.virtual_wall_at_domain_edges);
 	ASSERT_NE(env.agents, nullptr);

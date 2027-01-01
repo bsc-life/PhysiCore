@@ -1,6 +1,7 @@
 #include "position_solver.h"
 
 #include <algorithm>
+#include <stdexcept>
 
 #include "physicell/mechanical_agent_data.h"
 #include "physicell/migration_bias_functor.h"
@@ -468,7 +469,13 @@ void update_positions_internal(index_t agents_count, real_t time_step, real_t* P
 
 } // namespace
 
-void position_solver::initialize(environment& e) { partitioner.initialize(mesh_voxel_size, e.mesh); }
+void position_solver::initialize(environment& e)
+{
+	if (e.mechanics_voxel_size == 0)
+		throw std::invalid_argument("The mechanics voxel size must be positive");
+
+	partitioner.initialize(e.mechanics_voxel_size, e.mesh);
+}
 
 std::vector<index_t> position_solver::get_agents_in_voxel(std::array<index_t, 3> voxel_position) const
 {

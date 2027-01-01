@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <stdexcept>
 
 #include <gtest/gtest.h>
 
@@ -113,6 +114,31 @@ TEST(UpdateCellNeighborsTest, SolverReturnsAgentsInRequestedMechanicalVoxel)
 	std::ranges::sort(second_voxel_agents);
 	EXPECT_EQ(first_voxel_agents, (std::vector<index_t> { 0, 1 }));
 	EXPECT_EQ(second_voxel_agents, (std::vector<index_t> { 2 }));
+}
+
+TEST(UpdateCellNeighborsTest, LargeAgentsAreNeighborsWithLargerVoxels)
+{
+	environment env(cartesian_mesh(2, { 0, 0, 0 }, { 400, 400, 0 }, { 20, 20, 1 }), 1, 1, 0.1);
+	env.mechanics_voxel_size = 80;
+	add_agent(env, { 25, 5 }, 40);
+	add_agent(env, { 95, 5 }, 40); // not in adjacent voxels if their size is 30
+
+	auto& solver = position_solver_instance(env);
+	solver.update_cell_neighbors(env);
+
+	EXPECT_EQ(sorted_neighbors(env, 0), (std::vector<index_t> { 1 }));
+	EXPECT_EQ(sorted_neighbors(env, 1), (std::vector<index_t> { 0 }));
+	EXPECT_EQ(solver.get_agents_in_voxel({ 0, 0, 0 }), (std::vector<index_t> { 0 }));
+	EXPECT_EQ(solver.get_agents_in_voxel({ 1, 0, 0 }), (std::vector<index_t> { 1 }));
+}
+
+TEST(UpdateCellNeighborsTest, ZeroVoxelSizeIsRejected)
+{
+	environment env(make_mesh(2), 1, 1, 0.1);
+	env.mechanics_voxel_size = 0;
+
+	kernels::openmp_solver::position_solver solver;
+	EXPECT_THROW(solver.initialize(env), std::invalid_argument);
 }
 
 TEST(UpdateCellNeighborsTest, DistanceEqualThresholdCountsAsNeighbor)

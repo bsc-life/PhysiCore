@@ -64,6 +64,10 @@ public:
 	real_t simulation_time = 0.0;
 	cartesian_mesh mesh;
 
+	// Size of the voxels in which agents are searched for neighbors. The solver uses it when it is initialized.
+	// Agents that are farther apart than this size are not guaranteed to be found.
+	index_t mechanics_voxel_size = 30;
+
 	index_t agent_types_count;
 	std::vector<mechanical_parameters> agent_types;
 

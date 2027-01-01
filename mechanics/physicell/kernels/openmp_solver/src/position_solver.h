@@ -9,7 +9,6 @@ namespace physicore::mechanics::physicell::kernels::openmp_solver {
 
 class position_solver : private generic_agent_solver<mechanical_agent>
 {
-	static constexpr index_t mesh_voxel_size = 30;
 	grid_space_partitioner partitioner;
 
 public:
