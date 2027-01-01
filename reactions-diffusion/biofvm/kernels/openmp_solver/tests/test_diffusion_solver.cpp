@@ -76,9 +76,10 @@ real_t initial_density(index_t x, index_t y, index_t z, index_t global_s)
 
 // Solves substrates [first_substrate, first_substrate + substrates_count) together. Coefficients and initial densities
 // depend only on the global substrate index and the voxel, so the result for a substrate must not depend on which other
-// substrates it is solved with. Densities are returned in the s, x, y, z order (s is the fastest).
+// substrates it is solved with. Densities are returned in the s, x, y, z order (s is the fastest). The iterations are
+// solved once for each of the numbers of threads, all by the same solver.
 std::vector<real_t> solve_substrates(const cartesian_mesh& mesh, index_t first_substrate, index_t substrates_count,
-									 index_t iterations, [[maybe_unused]] int threads = 4)
+									 index_t iterations, const std::vector<int>& threads_counts = { 4 })
 {
 	microenvironment m(mesh, substrates_count, substrates_timestep);
 	m.diffusion_coefficients = std::make_unique<real_t[]>(substrates_count);
@@ -107,8 +108,11 @@ std::vector<real_t> solve_substrates(const cartesian_mesh& mesh, index_t first_s
 					(dens_l | noarr::get_at<'x', 'y', 'z', 's'>(densities, x, y, z, s)) =
 						initial_density(x, y, z, first_substrate + s);
 
-#pragma omp parallel num_threads(threads)
-	solver.solve();
+	for ([[maybe_unused]] const int threads_count : threads_counts)
+	{
+#pragma omp parallel num_threads(threads_count)
+		solver.solve();
+	}
 
 	std::vector<real_t> result;
 	result.reserve(mesh.voxel_count() * substrates_count);
@@ -187,6 +191,14 @@ std::vector<real_t> solve_reference(const cartesian_mesh& mesh, index_t substrat
 							solve_line(s + x * strides[0] + y * strides[1] + z * strides[2], d, s);
 
 	return densities;
+}
+
+real_t max_relative_error(const std::vector<real_t>& densities, const std::vector<real_t>& expected)
+{
+	real_t max_error = 0;
+	for (std::size_t i = 0; i < expected.size(); ++i)
+		max_error = std::max(max_error, std::abs(densities[i] - expected[i]) / std::abs(expected[i]));
+	return max_error;
 }
 
 class DiffusionSolverReferenceTest : public testing::TestWithParam<std::vector<sindex_t>>
@@ -436,7 +448,8 @@ TEST(DiffusionSolverTest, SubstratesSpanMultipleTiles3D)
 }
 
 // The solver divides rows, substrates and cache lines among threads and into groups of different sizes. The numbers of
-// voxels, substrates and threads are chosen so that all group sizes are used and some threads have no work.
+// voxels, substrates and threads are chosen so that all group sizes are used and some threads have no work. In 3D, they
+// also cover both ways of solving the z dimension, which depend on the number of planes per thread.
 TEST_P(DiffusionSolverReferenceTest, MatchesReference)
 {
 	const auto& shape = GetParam();
@@ -450,20 +463,29 @@ TEST_P(DiffusionSolverReferenceTest, MatchesReference)
 
 		for (const int threads : { 1, 3, 16 })
 		{
-			const auto densities = solve_substrates(mesh, 0, substrates_count, 1, threads);
+			const auto densities = solve_substrates(mesh, 0, substrates_count, 1, { threads });
 
 			ASSERT_EQ(densities.size(), expected.size());
-
-			real_t max_relative_error = 0;
-			for (std::size_t i = 0; i < expected.size(); ++i)
-				max_relative_error =
-					std::max(max_relative_error, std::abs(densities[i] - expected[i]) / std::abs(expected[i]));
-
-			EXPECT_LT(max_relative_error, 1e-10) << substrates_count << " substrates, " << threads << " threads";
+			EXPECT_LT(max_relative_error(densities, expected), 1e-10)
+				<< substrates_count << " substrates, " << threads << " threads";
 		}
 	}
 }
 
 INSTANTIATE_TEST_SUITE_P(GridShapes, DiffusionSolverReferenceTest,
 						 testing::Values(std::vector<sindex_t> { 2, 2 }, std::vector<sindex_t> { 9, 15 },
-										 std::vector<sindex_t> { 35, 23 }, std::vector<sindex_t> { 18, 3, 5 }));
+										 std::vector<sindex_t> { 35, 23 }, std::vector<sindex_t> { 18, 3, 5 },
+										 std::vector<sindex_t> { 5, 9, 11 }, std::vector<sindex_t> { 3, 4, 50 }));
+
+// Threads with adjacent z planes wait for each other's rows, in each iteration and for any number of threads.
+TEST(DiffusionSolverTest, NumberOfThreadsChangesBetweenSolves3D)
+{
+	const cartesian_mesh mesh(3, { 0, 0, 0 }, { 100, 180, 500 }, { 20, 20, 20 });
+	const std::vector<int> threads_counts = { 8, 3, 1, 5, 16, 2, 8, 8 };
+
+	const auto densities = solve_substrates(mesh, 0, 3, 4, threads_counts);
+	const auto expected = solve_reference(mesh, 3, 4 * threads_counts.size());
+
+	ASSERT_EQ(densities.size(), expected.size());
+	EXPECT_LT(max_relative_error(densities, expected), 1e-10);
+}
