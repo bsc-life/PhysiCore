@@ -713,6 +713,53 @@ TEST_P(SolvePairComplexTest, ImmovableAgentGetsPressureButNoVelocity)
 		EXPECT_DOUBLE_EQ(velocity_component(env, 1, dim), 0);
 }
 
+// Agents repel whenever they overlap, even if the adhesion distance is shorter
+TEST_P(SolvePairComplexTest, OverlappingAgentsRepelBeyondAdhesionDistance)
+{
+	const index_t dims = GetParam();
+
+	for (const real_t relative_adhesion_distance : { 0.0, 0.5 })
+	{
+		SCOPED_TRACE(::testing::Message() << "relative adhesion distance: " << relative_adhesion_distance);
+		environment env(make_mesh(dims), 1, 1, 0.1);
+		add_agent(env, { 1 });
+		add_agent(env, { 2.5 });
+
+		auto& data = retrieve_environment_agent_data(env);
+		data.mechanics_data.relative_maximum_adhesion_distance[0] = relative_adhesion_distance;
+		data.mechanics_data.relative_maximum_adhesion_distance[1] = relative_adhesion_distance;
+
+		position_solver_instance().initialize(env);
+
+		const auto compute = [&] {
+			clear_kinematics_and_pressure(env);
+#pragma omp parallel
+			{
+				position_solver_instance().update_cell_neighbors(env);
+				position_solver_instance().update_cell_forces(env);
+			}
+		};
+		compute();
+		compute(); // the overlap must not be counted again
+
+		const real_t repulsion = (1 - 1.5 / 2) * (1 - 1.5 / 2);
+		EXPECT_NEAR(velocity_component(env, 0, 0), -repulsion, kTolerance);
+		EXPECT_NEAR(velocity_component(env, 1, 0), repulsion, kTolerance);
+		EXPECT_NEAR(data.state_data.simple_pressure[0], pair_pressure(1.5, 2), kTolerance);
+		EXPECT_NEAR(data.state_data.simple_pressure[1], pair_pressure(1.5, 2), kTolerance);
+
+		// The overlap must not be remembered when the agents move apart
+		data.base_data.positions[dims] = 4;
+		compute();
+
+		for (index_t agent = 0; agent < 2; ++agent)
+		{
+			EXPECT_DOUBLE_EQ(velocity_component(env, agent, 0), 0);
+			EXPECT_DOUBLE_EQ(data.state_data.simple_pressure[agent], 0);
+		}
+	}
+}
+
 TEST_P(SolvePairComplexTest, ImmovableAgentsPressEachOther)
 {
 	const index_t dims = GetParam();

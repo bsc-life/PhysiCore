@@ -78,6 +78,7 @@ void mechanical_agent_data::remove_at(index_t position)
 
 		// State properties
 		state_data.neighbors[position] = std::move(state_data.neighbors[last]);
+		state_data.overlapping_non_neighbors[position] = std::move(state_data.overlapping_non_neighbors[last]);
 		state_data.springs[position] = std::move(state_data.springs[last]);
 		base_storage_t::move_scalar(&state_data.simple_pressure[position], &state_data.simple_pressure[last]);
 		base_storage_t::move_scalar(&state_data.agent_type_index[position], &state_data.agent_type_index[last]);
@@ -124,6 +125,7 @@ void mechanical_agent_data::resize_storage()
 
 	// State properties
 	state_data.neighbors.resize(agents_count);
+	state_data.overlapping_non_neighbors.resize(agents_count);
 	state_data.springs.resize(agents_count);
 	state_data.simple_pressure.resize(agents_count);
 	state_data.agent_type_index.resize(agents_count);

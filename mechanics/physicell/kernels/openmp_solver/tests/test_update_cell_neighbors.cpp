@@ -139,6 +139,18 @@ TEST(UpdateCellNeighborsTest, DistanceAboveThresholdIsNotNeighbor)
 	EXPECT_TRUE(retrieve_environment_agent_data(env).state_data.neighbors[1].empty());
 }
 
+TEST(UpdateCellNeighborsTest, OverlappingAgentsBeyondAdhesionDistanceAreNotNeighbors)
+{
+	environment env(make_mesh(2), 1, 1, 0.1);
+	add_agent(env, { 0, 0 }, 1, 1, 0.5);
+	add_agent(env, { 1.5, 0 }, 1, 1, 0.5); // adhesion distance is 1, the agents overlap up to 2
+
+	position_solver_instance(env).update_cell_neighbors(env);
+
+	EXPECT_TRUE(retrieve_environment_agent_data(env).state_data.neighbors[0].empty());
+	EXPECT_TRUE(retrieve_environment_agent_data(env).state_data.neighbors[1].empty());
+}
+
 TEST(UpdateCellNeighborsTest, ClearsPreviousNeighborsAndIncludesImmovableAgents)
 {
 	environment env(make_mesh(2), 1, 1, 0.1);

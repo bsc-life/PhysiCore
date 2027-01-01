@@ -66,6 +66,7 @@ void expect_container_sizes(const agent_data& data, index_t dims, index_t agent_
 
 	// State properties
 	EXPECT_EQ(data.state_data.neighbors.size(), n);
+	EXPECT_EQ(data.state_data.overlapping_non_neighbors.size(), n);
 	EXPECT_EQ(data.state_data.springs.size(), n);
 	EXPECT_EQ(data.state_data.simple_pressure.size(), n);
 	EXPECT_EQ(data.state_data.agent_type_index.size(), n);
@@ -176,6 +177,7 @@ TEST(MechanicalAgentDataTest, RemoveMovesLastAgentDataToRemovedSlot)
 	data.state_data.neighbors[0] = { 1 };
 	data.state_data.neighbors[1] = { 0, 2 };
 	data.state_data.neighbors[2] = { 42 };
+	data.state_data.overlapping_non_neighbors[2] = { 43 };
 	data.state_data.flags[0] = cell_flag_t::NONE;
 	data.state_data.flags[1] = cell_flag_t::REMOVE;
 	data.state_data.flags[2] = cell_flag_t::DIVIDE;
@@ -208,6 +210,7 @@ TEST(MechanicalAgentDataTest, RemoveMovesLastAgentDataToRemovedSlot)
 
 	ASSERT_EQ(data.state_data.neighbors[1].size(), 1);
 	EXPECT_EQ(data.state_data.neighbors[1][0], 42);
+	EXPECT_EQ(data.state_data.overlapping_non_neighbors[1], (std::vector<index_t> { 43 }));
 	EXPECT_EQ(data.state_data.flags[1], cell_flag_t::DIVIDE);
 }
 

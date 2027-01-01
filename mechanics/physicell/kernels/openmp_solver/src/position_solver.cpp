@@ -94,10 +94,9 @@ void update_cell_forces_single(index_t i, index_t cell_def_count, real_t* PHYSIC
 							   const real_t* PHYSICORE_RESTRICT relative_maximum_adhesion_distance,
 							   const index_t* PHYSICORE_RESTRICT cell_definition_index,
 							   const real_t* PHYSICORE_RESTRICT cell_adhesion_affinities,
-							   const std::uint8_t* PHYSICORE_RESTRICT is_movable,
-							   std::vector<index_t>* PHYSICORE_RESTRICT neighbors)
+							   const std::uint8_t* PHYSICORE_RESTRICT is_movable, const std::vector<index_t>& others)
 {
-	for (const index_t j : neighbors[i])
+	for (const index_t j : others)
 	{
 		solve_pair<dims>(i, j, cell_def_count, velocity, simple_pressure, position, radius,
 						 cell_cell_repulsion_strength, cell_cell_adhesion_strength, relative_maximum_adhesion_distance,
@@ -115,15 +114,17 @@ void update_cell_forces_internal(index_t agents_count, index_t cell_def_count, r
 								 const index_t* PHYSICORE_RESTRICT cell_definition_index,
 								 const real_t* PHYSICORE_RESTRICT cell_adhesion_affinities,
 								 const std::uint8_t* PHYSICORE_RESTRICT is_movable,
-								 std::vector<index_t>* PHYSICORE_RESTRICT neighbors)
+								 const std::vector<index_t>* PHYSICORE_RESTRICT neighbors,
+								 const std::vector<index_t>* PHYSICORE_RESTRICT overlapping_non_neighbors)
 {
 #pragma omp for
 	for (index_t i = 0; i < agents_count; i++)
 	{
-		update_cell_forces_single<dims>(i, cell_def_count, velocity, simple_pressure, position, radius,
-										cell_cell_repulsion_strength, cell_cell_adhesion_strength,
-										relative_maximum_adhesion_distance, cell_definition_index,
-										cell_adhesion_affinities, is_movable, neighbors);
+		for (const auto* others : { &neighbors[i], &overlapping_non_neighbors[i] })
+			update_cell_forces_single<dims>(i, cell_def_count, velocity, simple_pressure, position, radius,
+											cell_cell_repulsion_strength, cell_cell_adhesion_strength,
+											relative_maximum_adhesion_distance, cell_definition_index,
+											cell_adhesion_affinities, is_movable, *others);
 	}
 }
 
@@ -132,6 +133,7 @@ void update_cell_neighbors_internal(index_t agents_count, const real_t* PHYSICOR
 									const real_t* PHYSICORE_RESTRICT radius,
 									const real_t* PHYSICORE_RESTRICT relative_maximum_adhesion_distance,
 									std::vector<index_t>* PHYSICORE_RESTRICT neighbors,
+									std::vector<index_t>* PHYSICORE_RESTRICT overlapping_non_neighbors,
 									const grid_space_partitioner& partitioner)
 {
 #pragma omp for
@@ -149,6 +151,10 @@ void update_cell_neighbors_internal(index_t agents_count, const real_t* PHYSICOR
 			if (distance <= adhesion_distance)
 			{
 				neighbors[i].push_back(j);
+			}
+			else if (distance < radius[i] + radius[j])
+			{
+				overlapping_non_neighbors[i].push_back(j);
 			}
 		});
 	}
@@ -513,32 +519,32 @@ void position_solver::update_cell_forces(environment& e)
 	clear_simple_pressure(data.state_data.simple_pressure.data(), data.agents_count);
 
 	if (dims == 1)
-		update_cell_forces_internal<1>(data.agents_count, data.agent_types_count, data.velocity.data(),
-									   data.state_data.simple_pressure.data(), data.base_data.positions.data(),
-									   data.radius.data(), data.mechanics_data.cell_cell_repulsion_strength.data(),
-									   data.mechanics_data.cell_cell_adhesion_strength.data(),
-									   data.mechanics_data.relative_maximum_adhesion_distance.data(),
-									   data.state_data.agent_type_index.data(),
-									   data.mechanics_data.cell_adhesion_affinities.data(),
-									   data.state_data.is_movable.data(), data.state_data.neighbors.data());
+		update_cell_forces_internal<1>(
+			data.agents_count, data.agent_types_count, data.velocity.data(), data.state_data.simple_pressure.data(),
+			data.base_data.positions.data(), data.radius.data(),
+			data.mechanics_data.cell_cell_repulsion_strength.data(),
+			data.mechanics_data.cell_cell_adhesion_strength.data(),
+			data.mechanics_data.relative_maximum_adhesion_distance.data(), data.state_data.agent_type_index.data(),
+			data.mechanics_data.cell_adhesion_affinities.data(), data.state_data.is_movable.data(),
+			data.state_data.neighbors.data(), data.state_data.overlapping_non_neighbors.data());
 	else if (dims == 2)
-		update_cell_forces_internal<2>(data.agents_count, data.agent_types_count, data.velocity.data(),
-									   data.state_data.simple_pressure.data(), data.base_data.positions.data(),
-									   data.radius.data(), data.mechanics_data.cell_cell_repulsion_strength.data(),
-									   data.mechanics_data.cell_cell_adhesion_strength.data(),
-									   data.mechanics_data.relative_maximum_adhesion_distance.data(),
-									   data.state_data.agent_type_index.data(),
-									   data.mechanics_data.cell_adhesion_affinities.data(),
-									   data.state_data.is_movable.data(), data.state_data.neighbors.data());
+		update_cell_forces_internal<2>(
+			data.agents_count, data.agent_types_count, data.velocity.data(), data.state_data.simple_pressure.data(),
+			data.base_data.positions.data(), data.radius.data(),
+			data.mechanics_data.cell_cell_repulsion_strength.data(),
+			data.mechanics_data.cell_cell_adhesion_strength.data(),
+			data.mechanics_data.relative_maximum_adhesion_distance.data(), data.state_data.agent_type_index.data(),
+			data.mechanics_data.cell_adhesion_affinities.data(), data.state_data.is_movable.data(),
+			data.state_data.neighbors.data(), data.state_data.overlapping_non_neighbors.data());
 	else if (dims == 3)
-		update_cell_forces_internal<3>(data.agents_count, data.agent_types_count, data.velocity.data(),
-									   data.state_data.simple_pressure.data(), data.base_data.positions.data(),
-									   data.radius.data(), data.mechanics_data.cell_cell_repulsion_strength.data(),
-									   data.mechanics_data.cell_cell_adhesion_strength.data(),
-									   data.mechanics_data.relative_maximum_adhesion_distance.data(),
-									   data.state_data.agent_type_index.data(),
-									   data.mechanics_data.cell_adhesion_affinities.data(),
-									   data.state_data.is_movable.data(), data.state_data.neighbors.data());
+		update_cell_forces_internal<3>(
+			data.agents_count, data.agent_types_count, data.velocity.data(), data.state_data.simple_pressure.data(),
+			data.base_data.positions.data(), data.radius.data(),
+			data.mechanics_data.cell_cell_repulsion_strength.data(),
+			data.mechanics_data.cell_cell_adhesion_strength.data(),
+			data.mechanics_data.relative_maximum_adhesion_distance.data(), data.state_data.agent_type_index.data(),
+			data.mechanics_data.cell_adhesion_affinities.data(), data.state_data.is_movable.data(),
+			data.state_data.neighbors.data(), data.state_data.overlapping_non_neighbors.data());
 }
 
 void position_solver::update_cell_neighbors(environment& e)
@@ -551,20 +557,26 @@ void position_solver::update_cell_neighbors(environment& e)
 	// clear neighbors
 #pragma omp for
 	for (index_t i = 0; i < data.agents_count; i++)
+	{
 		data.state_data.neighbors[i].clear();
+		data.state_data.overlapping_non_neighbors[i].clear();
+	}
 
 	if (dims == 1)
 		update_cell_neighbors_internal<1>(data.agents_count, data.base_data.positions.data(), data.radius.data(),
 										  data.mechanics_data.relative_maximum_adhesion_distance.data(),
-										  data.state_data.neighbors.data(), partitioner);
+										  data.state_data.neighbors.data(),
+										  data.state_data.overlapping_non_neighbors.data(), partitioner);
 	else if (dims == 2)
 		update_cell_neighbors_internal<2>(data.agents_count, data.base_data.positions.data(), data.radius.data(),
 										  data.mechanics_data.relative_maximum_adhesion_distance.data(),
-										  data.state_data.neighbors.data(), partitioner);
+										  data.state_data.neighbors.data(),
+										  data.state_data.overlapping_non_neighbors.data(), partitioner);
 	else if (dims == 3)
 		update_cell_neighbors_internal<3>(data.agents_count, data.base_data.positions.data(), data.radius.data(),
 										  data.mechanics_data.relative_maximum_adhesion_distance.data(),
-										  data.state_data.neighbors.data(), partitioner);
+										  data.state_data.neighbors.data(),
+										  data.state_data.overlapping_non_neighbors.data(), partitioner);
 }
 
 void position_solver::update_motility(environment& e)

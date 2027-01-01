@@ -65,8 +65,9 @@ struct motility_properties
 struct state_properties
 {
 	// Spatial relationships
-	std::vector<std::vector<index_t>> neighbors;				// neighbor indices for mechanics
-	std::vector<std::vector<std::pair<index_t, bool>>> springs; // spring attachments (index, attacking)
+	std::vector<std::vector<index_t>> neighbors;				 // neighbor indices for mechanics
+	std::vector<std::vector<index_t>> overlapping_non_neighbors; // overlapping agents beyond the adhesion distance
+	std::vector<std::vector<std::pair<index_t, bool>>> springs;	 // spring attachments (index, attacking)
 
 	std::vector<real_t> simple_pressure; // scalar mechanics pressure proxy
 
