@@ -12,6 +12,9 @@ class openmp_solver : public solver, private generic_agent_solver<mechanical_age
 	position_solver mechanics_position_solver;
 	container_solver mechanics_container_solver;
 
+	// Has to be called from within a parallel region
+	void velocities_step(environment& e);
+
 public:
 	void initialize(environment& e) override;
 	void solve(environment& e, index_t iterations) override;

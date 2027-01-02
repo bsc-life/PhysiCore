@@ -192,7 +192,6 @@ TEST(UpdateSpringAttachmentsTest, RandomSeedDeterminesAttachments)
 
 		env.random_seed = seed;
 		env.solver->initialize(env);
-#pragma omp parallel
 		env.compute_spring_attachments();
 
 		std::vector<bool> attached;
@@ -231,7 +230,6 @@ TEST(UpdateSpringAttachmentsTest, ThreadsDetachSpringsFromBothAgents)
 	for (index_t i = 0; i < pairs_count; ++i)
 		env.add_spring(i, pairs_count + i);
 
-#pragma omp parallel
 	env.compute_spring_attachments();
 
 	const auto& springs = agent_retriever().retrieve_agent_data(*env.agents).state_data.springs;

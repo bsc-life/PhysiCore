@@ -23,16 +23,17 @@ std::vector<index_t> openmp_solver::get_agents_in_voxel(std::array<index_t, 3> v
 
 void openmp_solver::solve(environment& e, index_t iterations)
 {
+#pragma omp parallel
 	for (index_t i = 0; i < iterations; ++i)
 	{
-		compute_velocities(e);
-		compute_spring_attachments(e);
-		update_positions(e);
-		remove_flagged_cells(e, {});
+		velocities_step(e);
+		mechanics_position_solver.update_spring_attachments(e);
+		mechanics_position_solver.update_positions(e);
+		mechanics_container_solver.remove_flagged(e, {});
 	}
 }
 
-void openmp_solver::compute_velocities(environment& e)
+void openmp_solver::velocities_step(environment& e)
 {
 	mechanics_position_solver.update_cell_neighbors(e);
 	mechanics_position_solver.update_cell_forces(e);
@@ -40,8 +41,15 @@ void openmp_solver::compute_velocities(environment& e)
 	mechanics_position_solver.update_basement_membrane_interactions(e);
 }
 
+void openmp_solver::compute_velocities(environment& e)
+{
+#pragma omp parallel
+	velocities_step(e);
+}
+
 void openmp_solver::compute_spring_attachments(environment& e)
 {
+#pragma omp parallel
 	mechanics_position_solver.update_spring_attachments(e);
 }
 
@@ -109,10 +117,15 @@ void openmp_solver::remove_agent_from_neighbors(environment& e, index_t agent)
 
 index_t openmp_solver::remove_flagged_cells(environment& e, const removal_callback& callback)
 {
+	// Agents are removed by a single thread. Without a parallel region, the callback runs on the calling one.
 	return mechanics_container_solver.remove_flagged(e, callback);
 }
 
-void openmp_solver::update_positions(environment& e) { mechanics_position_solver.update_positions(e); }
+void openmp_solver::update_positions(environment& e)
+{
+#pragma omp parallel
+	mechanics_position_solver.update_positions(e);
+}
 
 migration_bias_func_ptr openmp_solver::create_migration_bias_functor(environment& e, migration_bias_type type)
 {

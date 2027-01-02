@@ -251,10 +251,7 @@ TEST_P(UpdateBasementMembraneTest, SolverRemovesOutOfDomainAgentsBeforeNextItera
 
 	kernels::openmp_solver::openmp_solver solver;
 	solver.initialize(env);
-#pragma omp parallel
-	{
-		solver.solve(env, 2);
-	}
+	solver.solve(env, 2);
 
 	ASSERT_EQ(env.agents->size(), 1);
 	EXPECT_DOUBLE_EQ(env.agents->get_agent_at(0)->position()[0], -8);
@@ -263,6 +260,8 @@ TEST_P(UpdateBasementMembraneTest, SolverRemovesOutOfDomainAgentsBeforeNextItera
 
 TEST(MechanicsStagesTest, RemovalNotifiesBeforeCompactionAndUpdatesAfterDomainExit)
 {
+	const scoped_num_threads threads(2);
+
 	environment env({ 1, { -10, -10, -10 }, { 10, 10, 10 }, { 2, 2, 2 } }, 1, 1, 1);
 	env.solver = std::make_unique<kernels::openmp_solver::openmp_solver>();
 	env.solver->initialize(env);
@@ -280,11 +279,8 @@ TEST(MechanicsStagesTest, RemovalNotifiesBeforeCompactionAndUpdatesAfterDomainEx
 		++calls;
 	};
 
-#pragma omp parallel num_threads(2)
-	{
-		EXPECT_EQ(env.remove_flagged_cells(callback), 1);
-		env.update_positions();
-	}
+	EXPECT_EQ(env.remove_flagged_cells(callback), 1);
+	env.update_positions();
 	EXPECT_EQ(calls, 1);
 	ASSERT_EQ(env.agents->size(), 1);
 	EXPECT_EQ(env.agents->get_agent_at(0), remaining);
