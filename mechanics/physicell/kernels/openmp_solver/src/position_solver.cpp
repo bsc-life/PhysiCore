@@ -341,7 +341,6 @@ void spring_contract_function(index_t agents_count, index_t cell_defs_count, rea
 }
 
 constexpr index_t erased_spring = -1;
-constexpr std::pair<index_t, bool> erased_spring_entry { erased_spring, false };
 
 void attach_if_missing(std::vector<std::pair<index_t, bool>>& springs, index_t other_cell_index)
 {
@@ -381,9 +380,11 @@ void update_spring_attachments_internal(random_generator& rng, index_t agents_co
 						const bool has_reciprocal = reciprocal != springs[other_cell_index].end();
 						if (!has_reciprocal || !reciprocal->second)
 						{
-							springs[this_cell_index][j] = erased_spring_entry;
+							// other threads read the second values without the critical section, so they must not be
+							// written
+							springs[this_cell_index][j].first = erased_spring;
 							if (has_reciprocal)
-								*reciprocal = erased_spring_entry;
+								reciprocal->first = erased_spring;
 						}
 					}
 				}

@@ -217,6 +217,35 @@ TEST(UpdateSpringAttachmentsTest, RandomSeedDeterminesAttachments)
 				<< "threads " << i << " and " << j;
 }
 
+// Both agents of each pair belong to different threads, which detach the spring at the same time
+TEST(UpdateSpringAttachmentsTest, ThreadsDetachSpringsFromBothAgents)
+{
+	constexpr index_t pairs_count = 1000;
+
+	const scoped_num_threads threads(2);
+
+	environment env({ 2, { -500, -500, -500 }, { 500, 500, 500 }, { 20, 20, 20 } }, 1, 1, 0.1);
+	env.solver = std::make_unique<kernels::openmp_solver::openmp_solver>();
+	for (index_t i = 0; i < 2 * pairs_count; ++i)
+		env.agents->create()->detachment_rate() = 5;
+	for (index_t i = 0; i < pairs_count; ++i)
+		env.add_spring(i, pairs_count + i);
+
+#pragma omp parallel
+	env.compute_spring_attachments();
+
+	const auto& springs = agent_retriever().retrieve_agent_data(*env.agents).state_data.springs;
+	index_t attached = 0;
+	for (index_t i = 0; i < pairs_count; ++i)
+	{
+		ASSERT_EQ(springs[i].size(), springs[pairs_count + i].size()) << "pair " << i;
+		attached += springs[i].size();
+	}
+
+	// A spring stays if none of its agents detaches it, each with a probability of 0.5
+	EXPECT_NEAR(static_cast<double>(attached), 0.25 * pairs_count, 100);
+}
+
 TEST(UpdateSpringAttachmentsTest, Simple2D)
 {
 	const index_t dims = 2;
